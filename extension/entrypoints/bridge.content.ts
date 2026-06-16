@@ -57,7 +57,7 @@ function ensureShadowRoot(): { host: HTMLElement; root: ShadowRoot; react: Retur
   const host = document.createElement('div');
   host.id = 'trapguard-overlay-host';
   // Keep it out of the flow / tab order; pointer-events restored by the card
-  host.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;z-index:2147483647;pointer-events:none;';
+  host.style.cssText = 'position:fixed;top:0;inset-inline-start:0;width:0;height:0;z-index:2147483647;pointer-events:none;';
   document.body.appendChild(host);
 
   const root = host.attachShadow({ mode: 'open' });

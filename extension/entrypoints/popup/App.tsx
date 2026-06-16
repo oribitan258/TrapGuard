@@ -52,6 +52,11 @@ export function App() {
           <path d="M5.5 3.5 9 7l-3.5 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
+
+      {/* ── Privacy reassurance: the core 100%-local promise ───── */}
+      <footer className="border-t border-border px-4 py-2.5 text-center text-xs leading-relaxed text-text-secondary">
+        100% מקומי · קבצים לעולם לא יוצאים מהדפדפן
+      </footer>
     </main>
   );
 }
