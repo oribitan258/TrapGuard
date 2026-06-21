@@ -5,8 +5,8 @@
 // doctrine, not user-configurable). File types are shown read-only so the user
 // KNOWS what is scanned (disabling a type would mean silent missed detections).
 import { useState } from 'react';
-import { Logotype } from '../../src/ui/Brand';
-import { useTheme, type Theme } from '../../src/theme';
+import { Logotype, PrivacyShield, Toggle } from '../../src/ui/Brand';
+import { useTheme } from '../../src/theme';
 import { openOnboarding } from '../../src/onboarding';
 import { SitesSection } from './SitesSection';
 import { HistoryView } from './HistoryView';
@@ -23,32 +23,52 @@ const STEPS: string[] = [
   'אתם מחליטים: לחסום את ההעלאה או לאפשר אותה בכל זאת.',
 ];
 
-const THEME_OPTIONS: Array<{ key: Theme; label: string }> = [
-  { key: 'light', label: 'בהיר' },
-  { key: 'dark', label: 'כהה' },
-];
+/** Sun glyph — marks the light side of the theme toggle (no text label). */
+function SunIcon({ className = '' }: { className?: string }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" className={`shrink-0 ${className}`}>
+      <circle cx="12" cy="12" r="4.2" stroke="currentColor" strokeWidth="1.6" />
+      <path
+        d="M12 2.5v2.4M12 19.1v2.4M21.5 12h-2.4M4.9 12H2.5M18.7 5.3l-1.7 1.7M7 17l-1.7 1.7M18.7 18.7 17 17M7 7 5.3 5.3"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+/** Moon glyph — marks the dark side of the theme toggle (no text label). */
+function MoonIcon({ className = '' }: { className?: string }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" className={`shrink-0 ${className}`}>
+      <path
+        d="M20 14.2A8.2 8.2 0 1 1 9.8 4 6.4 6.4 0 0 0 20 14.2Z"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 function ThemeControl() {
   const { theme, setTheme } = useTheme();
+  const isDark = theme === 'dark';
   return (
     <section className="mb-6 rounded-xl border border-border bg-surface p-6">
       <h2 className="text-sm font-semibold">ערכת נושא</h2>
       <p className="mt-1.5 text-xs leading-relaxed text-text-secondary">
         בחרו את מראה התוסף - בהיר או כהה.
       </p>
-      <div className="mt-3 inline-flex rounded-lg border border-border p-1">
-        {THEME_OPTIONS.map((opt) => (
-          <button
-            key={opt.key}
-            type="button"
-            onClick={() => setTheme(opt.key)}
-            className={`rounded-md px-5 py-1.5 text-[13px] font-medium transition-colors ${
-              theme === opt.key ? 'bg-crimson text-white' : 'text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            {opt.label}
-          </button>
-        ))}
+      <div className="mt-3 flex items-center gap-2.5">
+        <SunIcon className={isDark ? 'text-text-tertiary' : 'text-amber'} />
+        <Toggle
+          on={isDark}
+          onChange={() => setTheme(isDark ? 'light' : 'dark')}
+          label="החלף בין ערכת נושא בהירה לכהה"
+        />
+        <MoonIcon className={isDark ? 'text-text-primary' : 'text-text-tertiary'} />
       </div>
     </section>
   );
@@ -130,7 +150,9 @@ export function App() {
             <section className="mb-6 rounded-xl border border-border bg-surface p-6">
               <h2 className="text-sm font-semibold">אודות</h2>
               <p className="mt-3 text-sm leading-relaxed text-text-secondary">
-                פותח על ידי אורי ביתן · כל הזכויות שמורות © 2025-2026
+                פותח על ידי{' '}
+                <span dir="ltr" className="[unicode-bidi:isolate]">Ori Bitan &amp; Efrat Bouskila</span>
+                {' '}· כל הזכויות שמורות © 2025-2026
               </p>
               <div className="mt-4 flex items-center justify-between border-t border-border pt-4">
                 <span className="text-sm">דווח על בעיה</span>
@@ -146,6 +168,13 @@ export function App() {
             </section>
           </>
         )}
+
+        {/* ── Privacy reassurance: the core 100%-local promise (moved here from
+            the popup so the popup stays compact) ───────────────────────────── */}
+        <div className="mt-2 flex items-center justify-center gap-2 text-xs text-text-secondary">
+          <PrivacyShield size={16} />
+          <span>100% מקומי · קבצים לעולם לא יוצאים מהדפדפן</span>
+        </div>
 
         {/* ── Footer ───────────────────────────────────────────── */}
         <footer className="py-6 text-center text-xs text-text-tertiary">

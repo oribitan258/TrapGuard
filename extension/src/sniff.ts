@@ -24,6 +24,17 @@ function startsWith(bytes: Uint8Array, sig: readonly number[]): boolean {
   return true;
 }
 
+/**
+ * Does the byte prefix POSITIVELY identify a scannable document (PDF or OOXML
+ * zip)? Used to gate the fetch/XHR generic-binary scan path so only documents are
+ * scanned — image/video/RPC payloads (no PDF/zip magic) are skipped, keeping the
+ * hot path cheap and false-positive-free. (The low-traffic alt-sinks still scan
+ * everything ≥ FILE_SINK_MIN_BYTES, falling back to the text path.)
+ */
+export function isDocumentBytes(bytes: Uint8Array): boolean {
+  return startsWith(bytes, PDF_MAGIC) || startsWith(bytes, ZIP_MAGIC);
+}
+
 /** Naive forward search for an ASCII substring in the bytes (bounded scan). */
 function containsAscii(bytes: Uint8Array, ascii: string): boolean {
   const needle = ascii.split('').map((c) => c.charCodeAt(0));

@@ -11,11 +11,15 @@ const ALLOW = new Set(
   [
     'PDF', 'DOCX', 'PPTX', 'TXT', 'MD',
     'ChatGPT', 'Claude', 'Gemini', 'Copilot', 'Perplexity',
-    'TrapGuard', 'GitHub', 'AI', 'Word', 'URL', 'https', 'http', 'www', 'com', 'github', 'io',
+    // The wordmark renders as a two-tone "Trap"+"Guard" (steel + ruby), so its
+    // two halves appear as separate Latin tokens in innerText — both brand-name.
+    'TrapGuard', 'Trap', 'Guard', 'GitHub', 'AI', 'Word', 'URL', 'https', 'http', 'www', 'com', 'github', 'io',
     'Unicode', 'BOM', 'OK',
     // Brand/domain qualifiers + URL handle shown in the supported-sites list and
     // the repo link (Guardrail 2: brand names, URLs, handles are allowlisted).
     'Legacy', 'oribitan', 'openai', 'chat',
+    // Author proper-names credited in the About section (owner prefers English).
+    'Ori', 'Bitan', 'Efrat', 'Bouskila',
   ].map((s) => s.toLowerCase()),
 );
 

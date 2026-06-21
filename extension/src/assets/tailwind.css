@@ -59,9 +59,12 @@
 
 /* Light-theme card lift: a subtle shadow so white cards read as elevated on the
    near-white page without resorting to a gray background. Scoped to our card
-   pattern (rounded-xl border on a surface) inside a light root. */
+   pattern (rounded border on a surface) inside a light root — both the rounded-xl
+   options cards and the rounded-2xl popup/overlay cards. */
 .light .rounded-xl.border,
-:host(.light) .rounded-xl.border {
+.light .rounded-2xl.border,
+:host(.light) .rounded-xl.border,
+:host(.light) .rounded-2xl.border {
   box-shadow: 0 1px 2px rgba(16, 18, 24, 0.04), 0 1px 3px rgba(16, 18, 24, 0.06);
 }
 
@@ -69,7 +72,8 @@
    Vivid ruby at the top (clearly distinct from white body text) deepening toward
    near-crimson at the base — like polished red metal catching light. The glow in
    Brand.tsx reinforces the cyber edge. Light theme: same family, richer contrast.
-   Applied with bg-clip-text on the "TrapGuard" span (see ui/Brand.tsx). */
+   Two-tone wordmark: applied with bg-clip-text to the "Guard" span only ("Trap"
+   stays steel-white text-text-primary — see ui/Brand.tsx). */
 .tg-wordmark {
   /* Dark: bright ruby-pink at the crown → vivid crimson at the base.
      Stays fully ruby across all font sizes — no white (which blends with body

@@ -72,28 +72,20 @@ export function ShieldLogo({ size = 32 }: { size?: number }) {
       {/* ④ Top-edge metallic highlights */}
       <path d="M51 6.5 L89 19" stroke="rgba(255,255,255,0.13)" strokeWidth="1.2" strokeLinecap="round" />
       <path d="M49 6.5 L11 19" stroke="rgba(255,255,255,0.13)" strokeWidth="1.2" strokeLinecap="round" />
-      {/* ⑤ Corner HUD brackets */}
-      <path d="M15 27 L15 20 L22 20" fill="none" stroke="#D42840" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" opacity="0.55" />
-      <path d="M85 27 L85 20 L78 20" fill="none" stroke="#D42840" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" opacity="0.55" />
-      {/* ⑥ Scanner frame corners */}
-      <path d="M31 38 L31 33 L36 33" fill="none" stroke="#E83050" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" opacity="0.8" />
-      <path d="M69 38 L69 33 L64 33" fill="none" stroke="#E83050" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" opacity="0.8" />
-      <path d="M31 75 L31 80 L36 80" fill="none" stroke="#E83050" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" opacity="0.8" />
-      <path d="M69 75 L69 80 L64 80" fill="none" stroke="#E83050" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" opacity="0.8" />
-      {/* ⑦ Code lines — above beam (brighter) */}
-      <rect x="43" y="38.5" width="14" height="2.6" rx="1.3" fill="rgba(255,255,255,0.62)" />
-      <rect x="38" y="44.8" width="24" height="2.6" rx="1.3" fill="rgba(255,255,255,0.72)" />
-      <rect x="41" y="51.1" width="18" height="2.6" rx="1.3" fill="rgba(255,255,255,0.66)" />
-      {/* ⑧ Code lines — below beam (dimmer) */}
-      <rect x="40" y="61.8" width="20" height="2.6" rx="1.3" fill="rgba(255,255,255,0.52)" />
-      <rect x="37" y="68.1" width="26" height="2.6" rx="1.3" fill="rgba(255,255,255,0.46)" />
-      <rect x="44" y="74.4" width="12" height="2.6" rx="1.3" fill="rgba(255,255,255,0.40)" />
-      {/* ⑨ Scan beam — glow */}
-      <line x1="29" y1="57" x2="71" y2="57" stroke="#FF3355" strokeWidth="3" opacity="0.45" filter="url(#tg-beam-glow)" />
-      {/* ⑩ Scan beam — crisp */}
-      <line x1="29" y1="57" x2="71" y2="57" stroke="#FFFFFF" strokeWidth="1.5" />
-      {/* ⑪ Scanner origin dot */}
-      <circle cx="29" cy="57" r="2" fill="#FF6B82" />
+      {/* ⑤ Scanner viewport corners — frame the scan area (bold so they read small) */}
+      <path d="M30 41 L30 34 L37 34" fill="none" stroke="#FF6B82" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" opacity="0.95" />
+      <path d="M70 41 L70 34 L63 34" fill="none" stroke="#FF6B82" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" opacity="0.95" />
+      <path d="M30 73 L30 80 L37 80" fill="none" stroke="#FF6B82" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" opacity="0.95" />
+      <path d="M70 73 L70 80 L63 80" fill="none" stroke="#FF6B82" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" opacity="0.95" />
+      {/* ⑥ Document lines — bold + high-contrast so the "scanned document" reads at 16-22px */}
+      <rect x="37" y="41.5" width="26" height="5" rx="2.5" fill="#FFFFFF" opacity="0.92" />
+      <rect x="41" y="69.5" width="18" height="5" rx="2.5" fill="#FFFFFF" opacity="0.5" />
+      {/* ⑦ Scan beam — wide glow halo */}
+      <rect x="23" y="52" width="54" height="8" rx="4" fill="#FF3355" opacity="0.55" filter="url(#tg-beam-glow)" />
+      {/* ⑧ Scan beam — crisp bright bar (the unmistakable scanner) */}
+      <rect x="23" y="53.8" width="54" height="4.4" rx="2.2" fill="#FFFFFF" />
+      {/* ⑨ Scanner origin dot — bright, on the beam */}
+      <circle cx="23" cy="56" r="4.2" fill="#FF6B82" />
     </svg>
   );
 }
@@ -130,18 +122,22 @@ export function PrivacyShield({ size = 20 }: { size?: number }) {
 }
 
 /**
- * The "TrapGuard" wordmark — an all-ruby gradient (class `.tg-wordmark`, see
- * tailwind.css) with a white shimmer woven across some letters on dark, switching
- * to bright-ruby highlights on light (where white would vanish), plus a soft
- * crimson glow. Latin/LTR (brand name, never translated). `className` = size.
+ * The "TrapGuard" wordmark — a TWO-TONE logotype that pairs with the ruby shield:
+ * "Trap" in steel-white (`text-text-primary`, so it auto-adapts in the light
+ * theme) and "Guard" in the ruby gradient (class `.tg-wordmark`, see tailwind.css)
+ * that echoes the shield. A soft crimson glow keeps the cyber edge. Latin/LTR
+ * (brand name, never translated). `className` = size.
  */
 export function Wordmark({ className = 'text-base' }: { className?: string }) {
   return (
     <span
       dir="ltr"
-      className={`tg-wordmark bg-clip-text font-extrabold tracking-tight text-transparent [unicode-bidi:isolate] [-webkit-background-clip:text] [-webkit-text-fill-color:transparent] drop-shadow-[0_0_10px_rgba(224,48,76,0.5)] ${className}`}
+      className={`inline-flex font-extrabold tracking-tight text-text-primary [unicode-bidi:isolate] drop-shadow-[0_0_10px_rgba(224,48,76,0.45)] ${className}`}
     >
-      TrapGuard
+      Trap
+      <span className="tg-wordmark bg-clip-text text-transparent [-webkit-background-clip:text] [-webkit-text-fill-color:transparent]">
+        Guard
+      </span>
     </span>
   );
 }

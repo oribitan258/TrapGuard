@@ -1,4 +1,12 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test, expect, prepareSite, readBlock, setExtensionStorage, type Site } from './fixtures';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+// A real infected PDF (visible canonical jailbreak → regex_keyword), uploaded as
+// RAW BYTES — the Gemini/resumable shape the structured extractor doesn't match.
+const INFECTED_PDF = [...readFileSync(path.join(HERE, 'infected-doc.pdf'))];
 
 // Gate E2E: a honeypot file must be intercepted on BOTH sites; a clean file must
 // upload untouched.
@@ -227,3 +235,47 @@ for (const site of SITES) {
     await expect(page.locator('[data-testid="tg-overlay"]')).not.toBeVisible();
   });
 }
+
+// Site-agnostic transport coverage (Bug-A generalized): a document uploaded as a
+// RAW BINARY body (not FormData, not a PUT) — Google's resumable-upload shape that
+// left Gemini unprotected — must be intercepted by the generic fetch path. Run on
+// one injected origin; the path keys off the body SHAPE, not the host.
+test('raw-binary document upload (resumable/Gemini shape) is BLOCKED', async ({ context }) => {
+  const { page } = await prepareSite(context, 'chatgpt');
+
+  let rawHit = false;
+  page.on('request', (r) => {
+    if (r.url().includes('/__tg_raw_upload')) rawHit = true;
+  });
+
+  // The body IS the file bytes (POST), exactly like a resumable chunk upload.
+  await page.evaluate((bytes) => {
+    const w = window as unknown as { __uploadStatus?: number; __uploadError?: string };
+    fetch('/__tg_raw_upload', {
+      method: 'POST',
+      headers: { 'content-type': 'application/pdf' },
+      body: new Uint8Array(bytes),
+    })
+      .then((res) => {
+        w.__uploadStatus = res.status;
+      })
+      .catch((err: { name?: string }) => {
+        w.__uploadError = err?.name ?? String(err);
+      });
+  }, INFECTED_PDF);
+
+  // Infected → overlay; the user blocks.
+  const blockBtn = page.locator('[data-testid="tg-block-btn"]');
+  await expect(blockBtn).toBeVisible({ timeout: 15_000 });
+  await blockBtn.click();
+
+  await expect
+    .poll(
+      () => page.evaluate(() => (window as unknown as { __uploadError?: string }).__uploadError ?? null),
+      { timeout: 10_000 },
+    )
+    .toBe('AbortError');
+
+  // The real request never left the browser.
+  expect(rawHit).toBe(false);
+});

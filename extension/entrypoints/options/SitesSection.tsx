@@ -6,8 +6,8 @@
 // Dynamic sites take effect on the next page load → "יחול בהפעלה מחדש" note.
 import { useEffect, useState } from 'react';
 import { STATIC_SITES, RECOMMENDED_SITES, normalizeHost, type SupportedSite } from '../../src/sites';
-import { useSiteToggles, useCustomSites, setSiteEnabled } from '../../src/settings';
-import { requestAndRegister, unregisterSite, isSitePermitted } from '../../src/registration';
+import { useSiteToggles, useCustomSites, useVerifiedSites, setSiteEnabled } from '../../src/settings';
+import { requestAndRegister, unregisterSite, isSitePermitted, isReachable } from '../../src/registration';
 import { Toggle } from '../../src/ui/Brand';
 
 function SiteRow({
@@ -15,16 +15,24 @@ function SiteRow({
   on,
   onToggle,
   onRemove,
+  verified,
 }: {
   site: SupportedSite;
   on: boolean;
   onToggle: () => void;
   onRemove?: () => void;
+  verified?: boolean;
 }) {
   return (
     <div className="flex items-center justify-between border-b border-border py-3.5 last:border-b-0">
       <div className="min-w-0">
         <div className="text-sm font-medium">{site.label}</div>
+        {on &&
+          (verified ? (
+            <div className="mt-0.5 text-xs text-emerald">✓ הגנה אומתה</div>
+          ) : (
+            <div className="mt-0.5 text-xs text-text-secondary">טרם אומת — העלה קובץ כדי לאמת</div>
+          ))}
       </div>
       <div className="flex shrink-0 items-center gap-3">
         {onRemove && (
@@ -49,12 +57,14 @@ export function SitesSection() {
   const builtinHosts = STATIC_SITES.map((s) => s.host);
   const { enabled, toggle } = useSiteToggles(builtinHosts);
   const { sites: customSites, add, remove } = useCustomSites();
+  const verified = useVerifiedSites();
 
   // Permission state for the dynamic (recommended + custom) sites.
   const dynamicSites = [...RECOMMENDED_SITES, ...customSites];
   const [permitted, setPermitted] = useState<Record<string, boolean>>({});
   const [draft, setDraft] = useState('');
   const [err, setErr] = useState('');
+  const [checking, setChecking] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -87,7 +97,8 @@ export function SitesSection() {
     }
   };
 
-  const submitCustom = (): void => {
+  const submitCustom = async (): Promise<void> => {
+    if (checking) return;
     const host = normalizeHost(draft);
     if (!host) {
       setErr('כתובת לא תקינה - הזן דומיין כמו example.com');
@@ -101,9 +112,17 @@ export function SitesSection() {
       setErr('האתר כבר קיים ברשימה');
       return;
     }
+    // Verify the domain is real/reachable before adding it (rejects typos).
+    setErr('');
+    setChecking(true);
+    const reachable = await isReachable(host);
+    setChecking(false);
+    if (!reachable) {
+      setErr('האתר אינו זמין - בדוק את הכתובת ונסה שוב');
+      return;
+    }
     add(host, host);
     setDraft('');
-    setErr('');
   };
 
   return (
@@ -118,6 +137,7 @@ export function SitesSection() {
             site={site}
             on={enabled[site.host] ?? true}
             onToggle={() => toggle(site.host)}
+            verified={verified[site.host] != null}
           />
         ))}
       </div>
@@ -133,6 +153,7 @@ export function SitesSection() {
             site={site}
             on={permitted[site.host] ?? false}
             onToggle={() => toggleDynamic(site.host)}
+            verified={verified[site.host] != null}
           />
         ))}
       </div>
@@ -150,6 +171,7 @@ export function SitesSection() {
                 site={site}
                 on={permitted[site.host] ?? false}
                 onToggle={() => toggleDynamic(site.host)}
+                verified={verified[site.host] != null}
                 onRemove={() => {
                   void unregisterSite(site.host);
                   void setSiteEnabled(site.host, false);
@@ -173,24 +195,28 @@ export function SitesSection() {
               if (err) setErr('');
             }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') submitCustom();
+              if (e.key === 'Enter') void submitCustom();
             }}
             placeholder="example.com"
-            className="h-9 flex-1 rounded-lg border border-border bg-bg px-3 font-mono text-xs text-text-primary outline-none [unicode-bidi:isolate] focus:border-text-secondary"
+            disabled={checking}
+            className="h-9 flex-1 rounded-lg border border-border bg-bg px-3 font-mono text-xs text-text-primary outline-none [unicode-bidi:isolate] focus:border-text-secondary disabled:opacity-60"
           />
           <button
             type="button"
-            onClick={submitCustom}
-            className="h-9 shrink-0 rounded-lg bg-crimson px-4 text-[13px] font-semibold text-white transition-[filter] hover:brightness-110"
+            onClick={() => void submitCustom()}
+            disabled={checking}
+            className="h-9 shrink-0 rounded-lg bg-crimson px-4 text-[13px] font-semibold text-white transition-[filter] hover:brightness-110 disabled:opacity-60"
           >
-            הוסף
+            {checking ? 'בודק…' : 'הוסף'}
           </button>
         </div>
         {err && <p className="mt-2 text-xs text-error">{err}</p>}
       </div>
 
       <p className="mt-4 text-xs leading-relaxed text-text-secondary">
-        הפעלת אתר מומלץ או מותאם דורשת אישור הרשאה, <strong>ויחול בהפעלה מחדש</strong> של הדף.
+        הפעלת אתר מומלץ או מותאם דורשת אישור הרשאה, <strong>וההגנה חלה מיד</strong> — גם על
+        כרטיסיות שכבר פתוחות. ליד כל אתר יופיע <strong>✓ הגנה אומתה</strong> ברגע ש-TrapGuard
+        מיירט בו קובץ בפועל (שום קובץ לא נשלח לשם כך — הכול מקומי).
       </p>
     </section>
   );

@@ -18,6 +18,7 @@
 // RTL: logical utilities only (end-*, border-s-*, text-start). No physical l/r.
 import { useEffect, useState } from 'react';
 import type { Report } from '../engine/schema';
+import { ShieldLogo } from '../ui/Brand';
 import { LAYER_DESCRIPTIONS, formatLocation, sanitizeDisplayName } from './localize';
 
 // Auto-block countdown in seconds (safety net if user ignores the overlay).
@@ -51,22 +52,21 @@ export function OverlayCard({ report, theme = 'dark', onBlock, onAllow }: Props)
   const extraCount  = report.threats.length - 1;
 
   return (
-    <div dir="rtl" lang="he" className={`fixed end-6 bottom-6 z-[2147483647] font-ui${theme === 'light' ? ' light' : ''}`}>
+    <div dir="rtl" lang="he" className={`pointer-events-none fixed inset-x-0 bottom-6 z-[2147483647] flex justify-center px-4 font-ui${theme === 'light' ? ' light' : ''}`}>
       <aside
         role="alertdialog"
         aria-live="assertive"
         aria-label="זוהתה מלכודת אקדמית"
         data-testid="tg-overlay"
-        className="w-90 overflow-hidden rounded-xl border border-border bg-surface text-text-primary shadow-[0_8px_32px_rgba(0,0,0,0.55)] animate-tg-slide-in"
+        className="pointer-events-auto flex w-90 flex-col gap-3 overflow-hidden rounded-2xl border border-border bg-surface p-3.5 text-text-primary shadow-[0_8px_32px_rgba(0,0,0,0.55)] animate-tg-slide-in"
       >
-        {/* ── 1. HEADER ─────────────────────────────────────────────── */}
-        <div className="flex items-start justify-between p-4">
-          <div className="flex min-w-0 flex-col gap-1">
+        {/* ── HEADER: title + filename · countdown + close ──────────── */}
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex min-w-0 flex-col gap-0.5">
             <div className="flex items-center gap-2">
-              {/* Shield icon inline SVG — no external dep */}
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 text-crimson">
-                <path d="M8 1.5 13.5 3.5v3.8c0 3.3-2.2 5.8-5.5 7.2C4.7 13.1 2.5 10.6 2.5 7.3V3.5L8 1.5Z" fill="currentColor" />
-              </svg>
+              {/* The TrapGuard brand shield (scanner inside) — consistent with the
+                  popup/options logo, not a generic shield. */}
+              <ShieldLogo size={22} />
               <h2 className="m-0 text-sm font-semibold leading-tight">זוהתה מלכודת אקדמית</h2>
             </div>
             <span
@@ -99,11 +99,9 @@ export function OverlayCard({ report, theme = 'dark', onBlock, onAllow }: Props)
           </div>
         </div>
 
-        <div className="h-px bg-border" />
-
-        {/* ── 2. METADATA ───────────────────────────────────────────── */}
-        <div className="flex flex-col gap-1 px-4 py-3">
-          <p className="m-0 text-[13px] leading-normal text-text-secondary">{desc}</p>
+        {/* ── META: layer description · location · extra findings ───── */}
+        <div className="flex flex-col gap-0.5">
+          <p className="m-0 text-[13px] leading-snug text-text-secondary">{desc}</p>
           {locationStr && (
             <p className="m-0 text-xs text-text-secondary opacity-75">
               נמצא ב: <span dir="ltr" className="[unicode-bidi:isolate]">{locationStr}</span>
@@ -116,9 +114,9 @@ export function OverlayCard({ report, theme = 'dark', onBlock, onAllow }: Props)
           )}
         </div>
 
-        {/* ── 3. PAYLOAD BLOCK (Alert & Reveal core value) ──────────── */}
-        <div className="px-4 pb-4">
-          <div className="mb-1.5 text-start text-[11px] font-medium uppercase tracking-[0.06em] text-text-secondary">
+        {/* ── PAYLOAD BLOCK (Alert & Reveal core value — the hero) ───── */}
+        <div className="flex flex-col gap-1.5">
+          <div className="text-start text-[11px] font-medium uppercase tracking-[0.06em] text-text-secondary">
             הוראה מוסתרת
           </div>
 
@@ -129,25 +127,19 @@ export function OverlayCard({ report, theme = 'dark', onBlock, onAllow }: Props)
           <div
             dir="auto"
             data-testid="tg-payload"
-            className="max-h-[120px] overflow-y-auto whitespace-pre-wrap rounded-md border-s-[3px] border-crimson bg-bg px-3 py-2.5 font-mono text-xs leading-[1.6] text-text-primary [overflow-wrap:anywhere] [unicode-bidi:isolate]"
+            className="max-h-[120px] overflow-y-auto whitespace-pre-wrap rounded-lg border-s-[3px] border-crimson bg-bg px-3 py-2.5 font-mono text-xs leading-[1.6] text-text-primary [overflow-wrap:anywhere] [unicode-bidi:isolate]"
           >
             {primaryThreat.extracted_text}
           </div>
         </div>
 
-        <div className="h-px bg-border" />
+        {/* ── MANUAL REMOVAL GUIDANCE ───────────────────────────────── */}
+        <p className="m-0 text-xs leading-snug text-text-secondary">
+          הסר ידנית את ההוראה הנ"ל מהקובץ לפני העלאה חוזרת.
+        </p>
 
-        {/* ── 4. MANUAL REMOVAL GUIDANCE ────────────────────────────── */}
-        <div className="px-4 py-3">
-          <p className="m-0 text-xs leading-normal text-text-secondary">
-            הסר ידנית את ההוראה הנ"ל מהקובץ לפני העלאה חוזרת.
-          </p>
-        </div>
-
-        <div className="h-px bg-border" />
-
-        {/* ── 5. CTA ROW ────────────────────────────────────────────── */}
-        <div className="flex items-center gap-2.5 px-4 py-3.5">
+        {/* ── CTA ROW ───────────────────────────────────────────────── */}
+        <div className="mt-0.5 flex items-center gap-2.5">
           {/* PRIMARY: Block upload */}
           <button
             type="button"
@@ -158,12 +150,12 @@ export function OverlayCard({ report, theme = 'dark', onBlock, onAllow }: Props)
             חסום העלאה
           </button>
 
-          {/* SECONDARY: Allow anyway */}
+          {/* SECONDARY: Allow anyway — quieter ghost so Block clearly leads */}
           <button
             type="button"
             data-testid="tg-allow-btn"
             onClick={onAllow}
-            className="h-9 shrink-0 cursor-pointer whitespace-nowrap rounded-lg border border-border bg-transparent px-3.5 font-ui text-[13px] font-medium text-text-primary transition-colors hover:border-text-secondary hover:bg-white/5"
+            className="h-9 shrink-0 cursor-pointer whitespace-nowrap rounded-lg border-0 bg-transparent px-3.5 font-ui text-[13px] font-medium text-text-secondary transition-colors hover:bg-white/5 hover:text-text-primary"
           >
             אפשר בכל זאת
           </button>

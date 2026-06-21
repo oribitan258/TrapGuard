@@ -4,7 +4,7 @@
 // light/dark choice is persisted (default dark — the brand identity). The theme
 // is applied by toggling the `light` class on a UI root (the popup/options/
 // onboarding page roots AND the Shadow-DOM overlay card) — see tailwind.css.
-import { useEffect, useState } from 'react';
+import { useStorageValue } from './useStorageValue';
 
 /** chrome.storage.sync key for the theme preference. */
 export const THEME_KEY = 'tg.theme';
@@ -14,30 +14,22 @@ export type Theme = 'light' | 'dark';
 
 const DEFAULT_THEME: Theme = 'dark';
 
-/** Read the persisted theme once (defaults to dark). */
-export async function getTheme(): Promise<Theme> {
-  const res = await browser.storage.sync.get(THEME_KEY);
-  return res[THEME_KEY] === 'light' ? 'light' : 'dark';
+/** Parse a raw stored theme value (anything but 'light' → dark default). */
+export function parseTheme(raw: unknown): Theme {
+  return raw === 'light' ? 'light' : 'dark';
 }
 
-/** React hook for the theme. Persists changes to storage.sync. */
+/** Read the persisted theme once (defaults to dark) — used outside React. */
+export async function getTheme(): Promise<Theme> {
+  const res = await browser.storage.sync.get(THEME_KEY);
+  return parseTheme(res[THEME_KEY]);
+}
+
+/**
+ * React hook for the theme. Persists changes to storage.sync AND stays live:
+ * a change made on any surface re-applies here with no reload (Bug-B fix).
+ */
 export function useTheme(): { theme: Theme; setTheme: (t: Theme) => void } {
-  const [theme, setThemeState] = useState<Theme>(DEFAULT_THEME);
-
-  useEffect(() => {
-    let active = true;
-    void getTheme().then((t) => {
-      if (active) setThemeState(t);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const setTheme = (next: Theme): void => {
-    setThemeState(next);
-    void browser.storage.sync.set({ [THEME_KEY]: next });
-  };
-
-  return { theme, setTheme };
+  const { value, set } = useStorageValue<Theme>('sync', THEME_KEY, DEFAULT_THEME, parseTheme);
+  return { theme: value, setTheme: set };
 }

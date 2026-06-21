@@ -11,6 +11,7 @@ import {
 import {
   readGateState,
   isInterceptionActive,
+  recordVerifiedSite,
   SITES_ENABLED_KEY,
   PAUSE_KEY,
 } from '../src/settings';
@@ -257,8 +258,16 @@ function showOverlay(
 // ── bridge core ──────────────────────────────────────────────────────────────
 
 async function startBridge(): Promise<void> {
+  // Idempotent: a host enabled at runtime is injected into open tabs via
+  // chrome.scripting on top of the document_end match, so startBridge can run
+  // twice. A second bridge would spawn a duplicate worker + overlay host.
+  const w = window as Window & { __trapguardBridge?: boolean };
+  if (w.__trapguardBridge) return;
+  w.__trapguardBridge = true;
+
   const nonce = crypto.randomUUID();
   const host = window.location.hostname;
+  let verifiedRecorded = false; // record this host as "protection verified" once
 
   let worker: Worker;
   try {
@@ -392,6 +401,12 @@ async function startBridge(): Promise<void> {
 
     if (msg.kind === 'scan-request') {
       if (msg.nonce !== nonce) return;
+      // The gate captured a file on this host → protection is provably wired.
+      // Record it once (metadata only) so the options page can badge the site.
+      if (!verifiedRecorded) {
+        verifiedRecorded = true;
+        void recordVerifiedSite(host);
+      }
       inflight.set(msg.id, {
         origin: event.origin || window.location.origin,
         filename: msg.file.name,

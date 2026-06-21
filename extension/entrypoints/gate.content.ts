@@ -1,6 +1,6 @@
 import { SUPPORTED_MATCHES } from '../src/sites';
 import { shouldBlock, type Verdict } from '../src/engine/verdict';
-import { sniffUploadName, FILE_SINK_MIN_BYTES } from '../src/sniff';
+import { sniffUploadName, isDocumentBytes, FILE_SINK_MIN_BYTES } from '../src/sniff';
 import {
   TG_CHANNEL,
   isCrossWorldMessage,
@@ -60,6 +60,11 @@ interface GateWindow extends Window {
 
 function installGate(): void {
   const gw = window as GateWindow;
+
+  // Idempotent: a host enabled at runtime is injected into open tabs via
+  // chrome.scripting (registration.ts) on top of the document_start match, so
+  // installGate can run twice. Never double-patch fetch/XHR/etc.
+  if (gw.__trapguardGate) return;
 
   // Whether interception is active for this host. Defaults to ON so a slow
   // gate-config can never leave an upload unprotected; the bridge flips it OFF
@@ -229,6 +234,32 @@ function installGate(): void {
       }
       gw.__trapguardLastAllow = { name: file.name, ts: Date.now() };
     }
+    if (files.length > 0) return;
+
+    // Generic fallback: a raw-binary document body the structured extractor did
+    // not recognize — e.g. Gemini's resumable upload (raw bytes as a Blob/
+    // ArrayBuffer POST). Site-agnostic: any document uploaded over fetch is
+    // caught regardless of the host's protocol. documentsOnly skips non-docs.
+    let blob = scannableBlob(init?.body);
+    if (!blob && input instanceof Request && input.body) {
+      try {
+        blob = await readRequestBlob(input);
+      } catch {
+        blob = null;
+      }
+    }
+    if (blob && (await blobIsInfected(blob, true))) {
+      throw new DOMException('Blocked by TrapGuard', 'AbortError');
+    }
+  }
+
+  // Read a Request's body as a Blob for the generic scan — but only when its
+  // content-type is binary/unknown (skip JSON/text/form, never document uploads).
+  async function readRequestBlob(req: Request): Promise<Blob | null> {
+    const ct = req.headers.get('content-type') ?? '';
+    if (/json|text\/|x-www-form-urlencoded|multipart/i.test(ct)) return null;
+    const blob = await req.clone().blob();
+    return blob.size >= FILE_SINK_MIN_BYTES ? blob : null;
   }
 
   const patchedFetch: typeof window.fetch = async (input, init) => {
@@ -270,7 +301,11 @@ function installGate(): void {
         files = [];
       }
     }
-    if (files.length === 0) {
+    // Generic fallback: a raw-binary document body (e.g. a resumable upload's raw
+    // bytes via XHR). Defer the real send until the document is cleared.
+    const genericBlob =
+      files.length === 0 && interceptionActive ? scannableBlob(normalized) : null;
+    if (files.length === 0 && !genericBlob) {
       originalSend.call(this, body ?? null);
       return;
     }
@@ -287,6 +322,11 @@ function installGate(): void {
           return;
         }
         gw.__trapguardLastAllow = { name: file.name, ts: Date.now() };
+      }
+      if (genericBlob && (await blobIsInfected(genericBlob, true))) {
+        this.dispatchEvent(new ProgressEvent('error'));
+        this.dispatchEvent(new ProgressEvent('loadend'));
+        return;
       }
       originalSend.call(this, body ?? null);
     })();
@@ -313,9 +353,13 @@ function installGate(): void {
     return null; // strings, small/control frames → never scanned
   }
 
-  async function blobIsInfected(blob: Blob): Promise<boolean> {
+  async function blobIsInfected(blob: Blob, documentsOnly = false): Promise<boolean> {
     try {
       const bytes = new Uint8Array(await blob.arrayBuffer());
+      // On the hot fetch/XHR path we only scan POSITIVELY-identified documents
+      // (PDF/OOXML); images/RPC/other binaries are skipped (no false positives,
+      // no wasted scans). The alt-sinks call with documentsOnly=false (scan all).
+      if (documentsOnly && !isDocumentBytes(bytes)) return false;
       const file = new File([blob], sniffUploadName(bytes), {
         type: blob.type || 'application/octet-stream',
       });

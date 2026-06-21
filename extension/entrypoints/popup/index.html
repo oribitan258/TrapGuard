@@ -4,6 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>TrapGuard</title>
+    <!-- Transparent root so the popup's rounded <main> corners show as the popup's
+         own edges (the browser fills behind the radius). Popup-scoped (not in the
+         shared tailwind.css, which also themes options/overlay). -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: transparent;
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>

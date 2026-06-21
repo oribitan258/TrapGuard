@@ -44,17 +44,17 @@ export function OverlayNotice({ report, theme = 'dark', onBlock, onAllow }: Prop
   const reason = report.error?.message ?? '';
 
   return (
-    <div dir="rtl" lang="he" className={`fixed end-6 bottom-6 z-[2147483647] font-ui${theme === 'light' ? ' light' : ''}`}>
+    <div dir="rtl" lang="he" className={`pointer-events-none fixed inset-x-0 bottom-6 z-[2147483647] flex justify-center px-4 font-ui${theme === 'light' ? ' light' : ''}`}>
       <aside
         role="alertdialog"
         aria-live="polite"
         aria-label={title}
         data-testid="tg-overlay-notice"
-        className="w-90 overflow-hidden rounded-xl border border-border bg-surface text-text-primary shadow-[0_8px_32px_rgba(0,0,0,0.55)] animate-tg-slide-in"
+        className="pointer-events-auto flex w-90 flex-col gap-3 overflow-hidden rounded-2xl border border-border bg-surface p-3.5 text-text-primary shadow-[0_8px_32px_rgba(0,0,0,0.55)] animate-tg-slide-in"
       >
-        {/* ── HEADER ─────────────────────────────────────────────────── */}
-        <div className="flex items-start justify-between p-4">
-          <div className="flex min-w-0 flex-col gap-1">
+        {/* ── HEADER: title + filename · countdown + close ──────────── */}
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex min-w-0 flex-col gap-0.5">
             <div className="flex items-center gap-2">
               {/* Warning triangle — amber (this is a notice, not a threat). */}
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 text-amber">
@@ -93,20 +93,16 @@ export function OverlayNotice({ report, theme = 'dark', onBlock, onAllow }: Prop
           </div>
         </div>
 
-        <div className="h-px bg-border" />
-
-        {/* ── BODY ───────────────────────────────────────────────────── */}
-        <div className="flex flex-col gap-1.5 px-4 py-3">
-          {reason && <p className="m-0 text-[13px] leading-normal text-text-secondary">{reason}</p>}
-          <p className="m-0 text-xs leading-normal text-text-secondary opacity-75">
+        {/* ── BODY ──────────────────────────────────────────────────── */}
+        <div className="flex flex-col gap-1">
+          {reason && <p className="m-0 text-[13px] leading-snug text-text-secondary">{reason}</p>}
+          <p className="m-0 text-xs leading-snug text-text-secondary opacity-75">
             TrapGuard לא הצליח לבדוק את הקובץ. ניתן לאפשר את ההעלאה או לחסום אותה.
           </p>
         </div>
 
-        <div className="h-px bg-border" />
-
-        {/* ── CTA ROW ────────────────────────────────────────────────── */}
-        <div className="flex items-center gap-2.5 px-4 py-3.5">
+        {/* ── CTA ROW ───────────────────────────────────────────────── */}
+        <div className="mt-0.5 flex items-center gap-2.5">
           {/* PRIMARY: Allow (the fail-open default for an unverifiable file). */}
           <button
             type="button"
@@ -117,12 +113,12 @@ export function OverlayNotice({ report, theme = 'dark', onBlock, onAllow }: Prop
             אפשר העלאה
           </button>
 
-          {/* SECONDARY: Block anyway. */}
+          {/* SECONDARY: Block anyway — quieter ghost. */}
           <button
             type="button"
             data-testid="tg-notice-block-btn"
             onClick={onBlock}
-            className="h-9 shrink-0 cursor-pointer whitespace-nowrap rounded-lg border border-border bg-transparent px-3.5 font-ui text-[13px] font-medium text-text-primary transition-colors hover:border-text-secondary hover:bg-white/5"
+            className="h-9 shrink-0 cursor-pointer whitespace-nowrap rounded-lg border-0 bg-transparent px-3.5 font-ui text-[13px] font-medium text-text-secondary transition-colors hover:bg-white/5 hover:text-text-primary"
           >
             חסום בכל זאת
           </button>

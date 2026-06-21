@@ -7,7 +7,7 @@
 //  • chrome.storage.local — per-device / privacy-sensitive state:
 //      the global pause flag (PAUSE_KEY) and the scan history (see history.ts).
 //      History holds revealed payloads, so it MUST NOT sync across devices.
-import { useEffect, useState } from 'react';
+import { useStorageValue } from './useStorageValue';
 import { CUSTOM_SITES_KEY, type SupportedSite } from './sites';
 
 /** chrome.storage.sync key for the per-host enable map (host → enabled). */
@@ -16,37 +16,43 @@ export const SITES_ENABLED_KEY = 'tg.sites.enabled';
 /** chrome.storage.local key for the global pause flag (per-device, not synced). */
 export const PAUSE_KEY = 'tg.paused';
 
+/**
+ * chrome.storage.local key for the per-host "protection verified" map (host → ts).
+ * A host is recorded here the first time the gate actually intercepts a file on
+ * it — honest proof that interception is wired for this site. Metadata only (host
+ * + timestamp); NO file content. Per-device, so it is not synced.
+ */
+export const VERIFIED_SITES_KEY = 'tg.sites.verified';
+
+export type VerifiedSitesMap = Record<string, number>;
+
 export type SiteEnabledMap = Record<string, boolean>;
+
+/** Parse a raw stored site-enable map (non-object → empty). */
+function parseSiteMap(raw: unknown): SiteEnabledMap {
+  return raw && typeof raw === 'object' ? (raw as SiteEnabledMap) : {};
+}
 
 /**
  * Controlled enable map for the supported sites, persisted to chrome.storage.sync.
  * Unknown/absent hosts default to enabled (true) — protection is on by default.
+ * Stays live across surfaces: a toggle elsewhere reflects here with no reload.
  */
 export function useSiteToggles(hosts: string[]): {
   enabled: SiteEnabledMap;
   toggle: (host: string) => void;
 } {
-  const [enabled, setEnabled] = useState<SiteEnabledMap>(() =>
-    Object.fromEntries(hosts.map((h) => [h, true])),
+  const { value: stored, set } = useStorageValue<SiteEnabledMap>(
+    'sync',
+    SITES_ENABLED_KEY,
+    {},
+    parseSiteMap,
   );
-
-  useEffect(() => {
-    let active = true;
-    void browser.storage.sync.get(SITES_ENABLED_KEY).then((res) => {
-      const stored = res[SITES_ENABLED_KEY] as SiteEnabledMap | undefined;
-      if (active && stored) setEnabled((prev) => ({ ...prev, ...stored }));
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+  // Merge defaults (every known host ON) under the stored overrides.
+  const enabled: SiteEnabledMap = { ...Object.fromEntries(hosts.map((h) => [h, true])), ...stored };
 
   const toggle = (host: string): void => {
-    setEnabled((prev) => {
-      const next = { ...prev, [host]: !(prev[host] ?? true) };
-      void browser.storage.sync.set({ [SITES_ENABLED_KEY]: next });
-      return next;
-    });
+    set({ ...stored, [host]: !(enabled[host] ?? true) });
   };
 
   return { enabled, toggle };
@@ -62,48 +68,34 @@ export async function setSiteEnabled(host: string, value: boolean): Promise<void
 
 // ── Custom (user-added) sites ─────────────────────────────────────────────────
 
-/** Controlled list of user-added custom sites, persisted to chrome.storage.sync. */
+/** Parse a raw stored custom-sites value (non-array → empty). */
+function parseCustomSites(raw: unknown): SupportedSite[] {
+  return Array.isArray(raw) ? (raw as SupportedSite[]) : [];
+}
+
+/**
+ * Controlled list of user-added custom sites, persisted to chrome.storage.sync.
+ * Stays live across surfaces (add/remove elsewhere reflects here with no reload).
+ */
 export function useCustomSites(): {
   sites: SupportedSite[];
   add: (host: string, label: string) => void;
   remove: (host: string) => void;
 } {
-  const [sites, setSites] = useState<SupportedSite[]>([]);
-
-  useEffect(() => {
-    let active = true;
-    void browser.storage.sync.get(CUSTOM_SITES_KEY).then((res) => {
-      const stored = res[CUSTOM_SITES_KEY] as SupportedSite[] | undefined;
-      if (active && Array.isArray(stored)) setSites(stored);
-    });
-    const onChanged = (
-      changes: Record<string, { newValue?: unknown }>,
-      area: string,
-    ): void => {
-      if (area === 'sync' && changes[CUSTOM_SITES_KEY]) {
-        const next = changes[CUSTOM_SITES_KEY].newValue;
-        if (Array.isArray(next)) setSites(next as SupportedSite[]);
-      }
-    };
-    browser.storage.onChanged.addListener(onChanged);
-    return () => {
-      active = false;
-      browser.storage.onChanged.removeListener(onChanged);
-    };
-  }, []);
-
-  const persist = (next: SupportedSite[]): void => {
-    setSites(next);
-    void browser.storage.sync.set({ [CUSTOM_SITES_KEY]: next });
-  };
+  const { value: sites, set } = useStorageValue<SupportedSite[]>(
+    'sync',
+    CUSTOM_SITES_KEY,
+    [],
+    parseCustomSites,
+  );
 
   const add = (host: string, label: string): void => {
     if (sites.some((s) => s.host === host)) return;
-    persist([...sites, { host, label, builtin: false }]);
+    set([...sites, { host, label, builtin: false }]);
   };
 
   const remove = (host: string): void => {
-    persist(sites.filter((s) => s.host !== host));
+    set(sites.filter((s) => s.host !== host));
   };
 
   return { sites, add, remove };
@@ -111,36 +103,18 @@ export function useCustomSites(): {
 
 // ── Global pause ──────────────────────────────────────────────────────────────
 
-/** Controlled global pause flag, persisted to chrome.storage.local (per-device). */
+/**
+ * Controlled global pause flag, persisted to chrome.storage.local (per-device).
+ * Stays live: pausing in the popup reflects everywhere with no reload.
+ */
 export function usePause(): { paused: boolean; setPaused: (v: boolean) => void } {
-  const [paused, setPausedState] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    void browser.storage.local.get(PAUSE_KEY).then((res) => {
-      if (active) setPausedState(res[PAUSE_KEY] === true);
-    });
-    const onChanged = (
-      changes: Record<string, { newValue?: unknown }>,
-      area: string,
-    ): void => {
-      if (area === 'local' && changes[PAUSE_KEY]) {
-        setPausedState(changes[PAUSE_KEY].newValue === true);
-      }
-    };
-    browser.storage.onChanged.addListener(onChanged);
-    return () => {
-      active = false;
-      browser.storage.onChanged.removeListener(onChanged);
-    };
-  }, []);
-
-  const setPaused = (v: boolean): void => {
-    setPausedState(v);
-    void browser.storage.local.set({ [PAUSE_KEY]: v });
-  };
-
-  return { paused, setPaused };
+  const { value, set } = useStorageValue<boolean>(
+    'local',
+    PAUSE_KEY,
+    false,
+    (raw) => raw === true,
+  );
+  return { paused: value, setPaused: set };
 }
 
 // ── Active computation (shared by the bridge's gate-config) ────────────────────
@@ -168,4 +142,31 @@ export function isInterceptionActive(
 ): boolean {
   if (paused) return false;
   return enabled[host] ?? true; // unknown host → on by default
+}
+
+// ── Verified sites (the gate actually intercepted a file here) ─────────────────
+
+/** Parse a raw stored verified-sites map (non-object → empty). */
+function parseVerifiedSites(raw: unknown): VerifiedSitesMap {
+  return raw && typeof raw === 'object' ? (raw as VerifiedSitesMap) : {};
+}
+
+/** Record `host` as verified (first interception). Idempotent — no-op if present. */
+export async function recordVerifiedSite(host: string): Promise<void> {
+  const res = await browser.storage.local.get(VERIFIED_SITES_KEY);
+  const map = parseVerifiedSites(res[VERIFIED_SITES_KEY]);
+  if (map[host]) return;
+  map[host] = Date.now();
+  await browser.storage.local.set({ [VERIFIED_SITES_KEY]: { ...map } });
+}
+
+/** Live map of hosts whose protection has been verified (for the options badge). */
+export function useVerifiedSites(): VerifiedSitesMap {
+  const { value } = useStorageValue<VerifiedSitesMap>(
+    'local',
+    VERIFIED_SITES_KEY,
+    {},
+    parseVerifiedSites,
+  );
+  return value;
 }
