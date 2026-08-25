@@ -44,7 +44,7 @@ export function OverlayNotice({ report, theme = 'dark', onBlock, onAllow }: Prop
   const reason = report.error?.message ?? '';
 
   return (
-    <div dir="rtl" lang="he" className={`pointer-events-none fixed inset-x-0 bottom-6 z-[2147483647] flex justify-center px-4 font-ui${theme === 'light' ? ' light' : ''}`}>
+    <div dir="rtl" lang="he" className={`tg-theme-anim pointer-events-none fixed inset-x-0 bottom-6 z-[2147483647] flex justify-center px-4 font-ui${theme === 'light' ? ' light' : ''}`}>
       <aside
         role="alertdialog"
         aria-live="polite"

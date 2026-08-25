@@ -1,5 +1,11 @@
-import { SUPPORTED_MATCHES } from '../src/sites';
-import type { WorkerInbound, WorkerOutbound } from '../src/engine/messages';
+import { SUPPORTED_MATCHES, canonicalHost } from '../src/sites';
+import type {
+  WorkerInbound,
+  WorkerOutbound,
+  ReportMessage,
+  RemoteScanMessage,
+  RemoteScanResult,
+} from '../src/engine/messages';
 import type { Report } from '../src/engine/schema';
 import {
   TG_CHANNEL,
@@ -43,6 +49,45 @@ async function spawnEngineWorker(): Promise<Worker> {
   const worker = new Worker(blobUrl);
   window.setTimeout(() => URL.revokeObjectURL(blobUrl), 10_000);
   return worker;
+}
+
+// How long to wait for the engine's `pong` before declaring the in-page Worker
+// unusable and failing over to the background. A blob: worker blocked by the
+// page CSP is often constructed WITHOUT throwing — it simply never runs — so a
+// liveness probe is the only reliable detector. Kept short: this delay is paid
+// once per page, before any upload, never on the scan path.
+const ENGINE_PROBE_MS = 1500;
+
+/** Resolve true iff the freshly-spawned worker answers a ping (i.e. it runs). */
+function engineAnswers(worker: Worker, ms: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const done = (ok: boolean): void => {
+      window.clearTimeout(timer);
+      worker.removeEventListener('message', onMessage);
+      worker.removeEventListener('error', onError);
+      resolve(ok);
+    };
+    const onMessage = (event: MessageEvent<WorkerOutbound>): void => {
+      if (event.data?.type === 'pong') done(true);
+    };
+    const onError = (): void => done(false);
+    const timer = window.setTimeout(() => done(false), ms);
+    worker.addEventListener('message', onMessage);
+    worker.addEventListener('error', onError);
+    const ping: WorkerInbound = { type: 'ping' };
+    worker.postMessage(ping);
+  });
+}
+
+/** base64-encode bytes for the JSON-only runtime-message channel. */
+function bytesToBase64(bytes: Uint8Array): string {
+  // Chunked so a large file can't blow the argument limit of fromCharCode.
+  const CHUNK = 0x2000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  }
+  return btoa(binary);
 }
 
 // ── Shadow DOM overlay host ──────────────────────────────────────────────────
@@ -112,6 +157,8 @@ function ensureShadowRoot(): { host: HTMLElement; root: ShadowRoot; react: Retur
 // allow.)
 interface OverlayRequest {
   key: string;
+  /** Name-independent identity — see recentDecisions. */
+  idKey: string;
   Component: typeof OverlayCard | typeof OverlayNotice;
   report: Report;
   theme: Theme;
@@ -122,6 +169,39 @@ interface OverlayRequest {
 const overlayQueue: OverlayRequest[] = [];
 let showingRequest: OverlayRequest | null = null;
 let overlaySeq = 0;
+
+// ── one decision answers every duplicate scan of the same upload ─────────────
+// The `key` above includes the FILENAME, so it only merges duplicates that
+// agree on the name. Real hosts break that assumption: Gemini ships the same
+// file through two shapes in one upload (a named File in FormData AND a raw
+// resumable blob, which the gate names 'upload.pdf'), so the two scans built
+// different keys and queued TWO identical cards — the user dismissed one and
+// the next appeared instantly, which reads as "the button needs two clicks".
+// A host can also RETRY an upload after we block it, producing yet another card.
+// `idKey` drops the name and keeps verdict|size|error-code, and a decision is
+// remembered briefly so any duplicate/retry of the SAME file reuses the user's
+// answer instead of asking again. Scoped tight (identical verdict, identical
+// byte length, seconds apart) so it can never answer for a different file.
+const DECISION_TTL_MS = 15_000;
+const recentDecisions = new Map<string, { blocked: boolean; at: number }>();
+
+function rememberDecision(idKey: string, blocked: boolean): void {
+  recentDecisions.set(idKey, { blocked, at: Date.now() });
+  // Bounded: drop anything already past its TTL.
+  for (const [k, v] of recentDecisions) {
+    if (Date.now() - v.at >= DECISION_TTL_MS) recentDecisions.delete(k);
+  }
+}
+
+function recallDecision(idKey: string): boolean | null {
+  const memo = recentDecisions.get(idKey);
+  if (memo === undefined) return null;
+  if (Date.now() - memo.at >= DECISION_TTL_MS) {
+    recentDecisions.delete(idKey);
+    return null;
+  }
+  return memo.blocked;
+}
 
 // ── overlay-suppression failsafe (Red-Team Vector 1) ─────────────────────────
 // A hostile host page can hide / remove / cover the overlay host node to defeat
@@ -202,8 +282,11 @@ function presentNextOverlay(): void {
   }
   host.style.pointerEvents = 'none'; // card itself re-enables via its own style
 
-  const settle = (actions: ReadonlyArray<() => void>): void => {
+  const settle = (actions: ReadonlyArray<() => void>, blocked: boolean): void => {
     if (stopSuppressMonitor) { stopSuppressMonitor(); stopSuppressMonitor = null; }
+    // Record BEFORE presenting the next card: a duplicate already queued for the
+    // same file is then resolved by the memo instead of shown again.
+    rememberDecision(next.idKey, blocked);
     presentNextOverlay();
     for (const act of actions) act();
   };
@@ -215,30 +298,42 @@ function presentNextOverlay(): void {
       key: `tg-card-${++overlaySeq}`,
       report: next.report,
       theme: next.theme,
-      onBlock: () => settle(next.blockActions),
-      onAllow: () => settle(next.allowActions),
+      onBlock: () => settle(next.blockActions, true),
+      onAllow: () => settle(next.allowActions, false),
     }),
   );
 
   // Vector-1 failsafe: only the INFECTED card (block is the safe default). If the
   // page suppresses it while pending, force-resolve to BLOCK.
   if (next.Component === OverlayCard) {
-    stopSuppressMonitor = startSuppressionMonitor(host, root, () => settle(next.blockActions));
+    stopSuppressMonitor = startSuppressionMonitor(host, root, () => settle(next.blockActions, true));
   }
 }
 
 function showOverlay(
   key: string,
+  idKey: string,
   Component: typeof OverlayCard | typeof OverlayNotice,
   report: Report,
   theme: Theme,
   onBlock: () => void,
   onAllow: () => void,
 ): void {
+  // Already answered this exact file moments ago (duplicate upload shape, or a
+  // host retry after a block)? Reuse that decision — don't ask twice.
+  const remembered = recallDecision(idKey);
+  if (remembered !== null) {
+    if (remembered) onBlock();
+    else onAllow();
+    return;
+  }
+  // Same file already showing or queued — bind onto that one card. Match on the
+  // name-independent identity too, so the two upload shapes of one file merge.
+  const sameCard = (r: OverlayRequest): boolean => r.key === key || r.idKey === idKey;
   const existing =
-    showingRequest !== null && showingRequest.key === key
+    showingRequest !== null && sameCard(showingRequest)
       ? showingRequest
-      : overlayQueue.find((r) => r.key === key);
+      : overlayQueue.find(sameCard);
   if (existing !== undefined) {
     existing.blockActions.push(onBlock);
     existing.allowActions.push(onAllow);
@@ -251,7 +346,7 @@ function showOverlay(
     else onAllow();
     return;
   }
-  overlayQueue.push({ key, Component, report, theme, blockActions: [onBlock], allowActions: [onAllow] });
+  overlayQueue.push({ key, idKey, Component, report, theme, blockActions: [onBlock], allowActions: [onAllow] });
   if (showingRequest === null) presentNextOverlay();
 }
 
@@ -266,15 +361,33 @@ async function startBridge(): Promise<void> {
   w.__trapguardBridge = true;
 
   const nonce = crypto.randomUUID();
-  const host = window.location.hostname;
+  // Canonical (www-stripped) so per-site toggles + the verified badge key off the
+  // same host the settings UI shows — see canonicalHost().
+  const host = canonicalHost(window.location.hostname);
   let verifiedRecorded = false; // record this host as "protection verified" once
 
-  let worker: Worker;
+  // Prefer the in-page Worker (fastest, no message round-trip). If the host
+  // page's CSP forbids blob: workers — `worker-src 'self'`, `child-src`, or a
+  // `default-src` without blob:, which is what Google properties ship — the
+  // worker either throws or is constructed dead, so we PROBE it and fail over
+  // to the background service worker. Previously this path returned early,
+  // leaving the gate with no bridge at all: every upload on such a site failed
+  // open silently while the UI still claimed the site was protected.
+  let worker: Worker | null = null;
   try {
-    worker = await spawnEngineWorker();
-  } catch (err) {
-    console.warn('[TrapGuard] engine worker spawn failed; gate will fail open:', err);
-    return;
+    const candidate = await spawnEngineWorker();
+    if (await engineAnswers(candidate, ENGINE_PROBE_MS)) {
+      worker = candidate;
+    } else {
+      candidate.terminate();
+    }
+  } catch {
+    worker = null;
+  }
+  if (worker === null) {
+    console.debug(
+      '[TrapGuard] in-page engine blocked (page CSP) → scanning via the extension background',
+    );
   }
 
   // id → { origin, filename } for gate's pending scan. We hold infected ones
@@ -312,20 +425,17 @@ async function startBridge(): Promise<void> {
   // 'error' (non-blocking → fail open) so uploads resolve immediately instead
   // of hanging until the gate's scan timeout. scan() already catches its own
   // exceptions (INTERNAL report); this only fires on uncaught worker errors.
-  worker.addEventListener('error', () => {
+  worker?.addEventListener('error', () => {
     for (const [id, pending] of inflight) {
       sendVerdictToGate(id, 'error', pending.origin);
     }
     inflight.clear();
   });
 
-  worker.addEventListener('message', (event: MessageEvent<WorkerOutbound>) => {
-    const data = event.data;
-    if (data?.type === 'pong') {
-      console.debug('[TrapGuard] engine worker alive:', data);
-      return;
-    }
-    if (data?.type === 'report') {
+  // Shared by BOTH engine hosts: the in-page Worker and the background
+  // fallback produce the identical {id, verdict, report} triple.
+  function onEngineReport(data: ReportMessage): void {
+    {
       const pending = inflight.get(data.id);
       if (pending === undefined) return;
       inflight.delete(data.id);
@@ -362,11 +472,19 @@ async function startBridge(): Promise<void> {
           String(data.report.file.size_bytes),
           data.report.error?.code ?? '',
         ].join('|');
+        // Same identity WITHOUT the filename, so the two upload shapes of one
+        // file (named File vs. synthetic 'upload.pdf') collapse to one card.
+        const overlayIdKey = [
+          data.verdict,
+          String(data.report.file.size_bytes),
+          data.report.error?.code ?? '',
+        ].join('|');
         void getTheme()
           .catch((): Theme => 'dark')
           .then((theme) => {
             showOverlay(
               overlayKey,
+              overlayIdKey,
               Component,
               data.report,
               theme,
@@ -381,7 +499,42 @@ async function startBridge(): Promise<void> {
         sendVerdictToGate(data.id, data.verdict, pending.origin);
       }
     }
+  }
+
+  worker?.addEventListener('message', (event: MessageEvent<WorkerOutbound>) => {
+    const data = event.data;
+    if (data?.type === 'pong') {
+      console.debug('[TrapGuard] engine worker alive:', data);
+      return;
+    }
+    if (data?.type === 'report') onEngineReport(data);
   });
+
+  /** Fallback scan path: hand the bytes to the background engine. */
+  async function scanViaBackground(id: string, file: File): Promise<void> {
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const msg: RemoteScanMessage = {
+        tg: 'remote-scan',
+        id,
+        name: file.name,
+        type: file.type,
+        b64: bytesToBase64(bytes),
+      };
+      const res = (await browser.runtime.sendMessage(msg)) as RemoteScanResult | undefined;
+      if (res && typeof res.verdict === 'string') {
+        onEngineReport({ type: 'report', id, verdict: res.verdict, report: res.report });
+        return;
+      }
+      throw new Error('no response');
+    } catch {
+      // Fail OPEN — never hang the gate waiting on a verdict that won't come.
+      const pending = inflight.get(id);
+      if (pending === undefined) return;
+      inflight.delete(id);
+      sendVerdictToGate(id, 'error', pending.origin);
+    }
+  }
 
   const announce = (): void => {
     const hello: BridgeHello = { channel: TG_CHANNEL, kind: 'bridge-hello', nonce };
@@ -411,16 +564,22 @@ async function startBridge(): Promise<void> {
         origin: event.origin || window.location.origin,
         filename: msg.file.name,
       });
-      const scan: WorkerInbound = { type: 'scan', id: msg.id, file: msg.file };
-      worker.postMessage(scan);
+      if (worker !== null) {
+        const scan: WorkerInbound = { type: 'scan', id: msg.id, file: msg.file };
+        worker.postMessage(scan);
+      } else {
+        void scanViaBackground(msg.id, msg.file);
+      }
     }
   });
 
-  const ping: WorkerInbound = { type: 'ping' };
-  worker.postMessage(ping);
   announce();
 
-  console.debug('[TrapGuard] bridge ready (isolated world): relay + overlay + gate-config armed');
+  console.debug(
+    `[TrapGuard] bridge ready (isolated world): relay + overlay + gate-config armed; engine=${
+      worker !== null ? 'in-page worker' : 'background (page CSP blocks blob workers)'
+    }`,
+  );
 }
 
 export default defineContentScript({

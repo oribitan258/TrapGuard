@@ -34,6 +34,24 @@
 
   /* ── Overlay entrance animation (Shadow-DOM Alert & Reveal card) ── */
   --animate-tg-slide-in: tg-slide-in 300ms cubic-bezier(0, 0, 0.2, 1) forwards;
+
+  /* ── Section/tab entrance — a soft, deliberately SUBTLE fade so switching
+     panels (הגדרות ↔ היסטוריית סריקות, onboarding steps) reads as a smooth
+     cross-in rather than an instant jump. Paired with a React `key` so the
+     element remounts and replays the animation on every switch. ── */
+  --animate-tg-fade-in: tg-fade-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* The popup draws its OWN rounded corners (rounded-2xl + overflow-hidden on
+   its <main>, see entrypoints/popup/App.tsx) rather than relying on Chrome to
+   round the popup frame — that assumption didn't hold on every Chrome build.
+   Rounding our own box means the 4 corner triangles clip to whatever is
+   BEHIND <main>, i.e. <body> — so body must track the same theme colour, not
+   sit transparent/white, or those corners show a mismatched-colour leak
+   (exactly the bug the old "let the browser draw it" approach was chasing).
+   popup/App.tsx mirrors the `light` class onto <body> for this to resolve. */
+body {
+  background: var(--color-bg);
 }
 
 /* ── Light theme overrides (Phase 6) ──────────────────────────────────────────
@@ -44,14 +62,15 @@
    in a Shadow DOM; `.light` covers a descendant root carrying it. */
 .light,
 :host(.light) {
-  /* Comfortable light theme: a soft, slightly warm neutral page with gently
-     off-white cards (NOT stark white) so the whole surface is easy on the eyes,
-     separated by visible borders + a subtle lift. Strong-but-not-harsh ink. */
-  --color-bg: #E6E6EA;
-  --color-bg-elevated: #F4F4F6;
-  --color-surface: #F1F1F4;
-  --color-sidebar: #DEDEE3;
-  --color-border: #CFCFD6;
+  /* Clean WHITE light theme.
+     Elevation is inverted from the old grey scheme: on a white page a card can
+     no longer be LIGHTER than its background, so cards are a hair of warm grey
+     and lean on the border + card-lift shadow below to read as raised. */
+  --color-bg: #FFFFFF;
+  --color-bg-elevated: #FFFFFF;
+  --color-surface: #FAFAFB;
+  --color-sidebar: #F4F4F6;
+  --color-border: #E4E4EA;
   --color-text-primary: #25262B;
   --color-text-secondary: #5C5D66;
   --color-text-tertiary: #8C8D96;
@@ -94,5 +113,49 @@
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes tg-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ── Theme crossfade ──────────────────────────────────────────────────────────
+   Switching בהיר ↔ כהה flips the neutral tokens instantly, which reads as a hard
+   snap. Transitioning the color-bearing properties makes the whole surface glide
+   between themes. Applied by putting `tg-theme-anim` on a UI root; the descendant
+   selector is what actually carries it, since every card/border/text node reads
+   its color from the flipped tokens.
+
+   This rule sits OUTSIDE Tailwind's layers, so it intentionally supersedes the
+   duration of `transition-colors` utilities on hover states — one consistent
+   color-transition speed across the UI. */
+.tg-theme-anim,
+.tg-theme-anim * {
+  transition:
+    background-color 260ms ease,
+    border-color 260ms ease,
+    color 260ms ease,
+    fill 260ms ease,
+    box-shadow 260ms ease;
+}
+
+/* Accessibility: honour a reduced-motion preference — no theme glide, no fade,
+   no overlay slide. The UI still works identically, it just cuts instead. */
+@media (prefers-reduced-motion: reduce) {
+  .tg-theme-anim,
+  .tg-theme-anim * {
+    transition: none;
+  }
+  .animate-tg-fade-in,
+  .animate-tg-slide-in {
+    animation: none;
   }
 }

@@ -52,7 +52,7 @@ export function OverlayCard({ report, theme = 'dark', onBlock, onAllow }: Props)
   const extraCount  = report.threats.length - 1;
 
   return (
-    <div dir="rtl" lang="he" className={`pointer-events-none fixed inset-x-0 bottom-6 z-[2147483647] flex justify-center px-4 font-ui${theme === 'light' ? ' light' : ''}`}>
+    <div dir="rtl" lang="he" className={`tg-theme-anim pointer-events-none fixed inset-x-0 bottom-6 z-[2147483647] flex justify-center px-4 font-ui${theme === 'light' ? ' light' : ''}`}>
       <aside
         role="alertdialog"
         aria-live="assertive"

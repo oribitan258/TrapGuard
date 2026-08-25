@@ -1,9 +1,16 @@
 // TrapGuard popup — compact, practical status surface (Phase 6; redesigned).
 // Just the essentials in a normal extension-popup footprint: brand + live status,
 // a settings-gear tap-through to the full options page, and the global pause
-// toggle. The whole panel has rounded edges (the body is transparent so the
-// rounded <main> reads as the popup's own corners). The 100%-local privacy line
-// lives on the options page now. Hebrew/RTL only.
+// toggle. The whole panel has rounded edges: <main> itself is rounded +
+// clipped (we don't rely on Chrome to round the popup frame — it doesn't on
+// every build), and <body> is kept in the same theme so the clipped corners
+// blend rather than leaking a mismatched-colour sliver (see tailwind.css).
+// The 100%-local privacy line lives on the options page now. Hebrew/RTL only.
+//
+// The onboarding guide is NOT shown here or auto-triggered anywhere — it only
+// appears when the user opens it themselves via "הצג מדריך מחדש" in settings
+// (entrypoints/options/App.tsx), inline on that same page.
+import { useEffect } from 'react';
 import { ShieldLogo, Toggle, Wordmark } from '../../src/ui/Brand';
 import { usePause } from '../../src/settings';
 import { useTheme } from '../../src/theme';
@@ -26,13 +33,23 @@ function GearIcon() {
 
 export function App() {
   const { paused, setPaused } = usePause();
-  const { theme } = useTheme();
+  const { theme, ready } = useTheme();
+
+  // Mirror the theme onto <body> too — <main>'s rounded corners clip to
+  // reveal body behind them, so body needs the same `--color-bg` or the clip
+  // shows a mismatched-colour leak (see the comment on `body` in tailwind.css).
+  // `tg-theme-anim` rides along so a live toggle crossfades body in step with
+  // <main> instead of jumping a frame ahead of it at the corners.
+  useEffect(() => {
+    document.body.classList.toggle('light', theme === 'light');
+    document.body.classList.toggle('tg-theme-anim', ready);
+  }, [theme, ready]);
 
   return (
     <main
       dir="rtl"
       lang="he"
-      className={`flex w-60 flex-col overflow-hidden rounded-2xl bg-bg pb-3.5 font-ui text-text-primary${theme === 'light' ? ' light' : ''}`}
+      className={`flex w-60 flex-col overflow-hidden rounded-2xl bg-bg pb-3.5 font-ui text-text-primary${ready ? ' tg-theme-anim' : ''}${theme === 'light' ? ' light' : ''}`}
     >
       {/* ── Header: brand · live status · settings gear ────────── */}
       <header className="flex items-center gap-2 px-3.5 py-2.5">

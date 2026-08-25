@@ -4,14 +4,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>TrapGuard</title>
-    <!-- Transparent root so the popup's rounded <main> corners show as the popup's
-         own edges (the browser fills behind the radius). Popup-scoped (not in the
-         shared tailwind.css, which also themes options/overlay). -->
+    <!-- <main> (App.tsx) draws its own rounded corners + clips its content —
+         Chrome doesn't reliably round the popup frame itself, so we don't rely
+         on it. `body`'s background (tailwind.css) tracks the same theme so the
+         clipped corners blend instead of leaking a mismatched colour. -->
     <style>
       html,
       body {
         margin: 0;
-        background: transparent;
       }
     </style>
   </head>

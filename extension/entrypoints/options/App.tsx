@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import { Logotype, PrivacyShield, Toggle } from '../../src/ui/Brand';
 import { useTheme } from '../../src/theme';
-import { openOnboarding } from '../../src/onboarding';
+import { OnboardingTour } from '../../src/ui/OnboardingTour';
 import { SitesSection } from './SitesSection';
 import { HistoryView } from './HistoryView';
 
@@ -77,14 +77,16 @@ function ThemeControl() {
 type Tab = 'settings' | 'history';
 
 export function App() {
-  const { theme } = useTheme();
+  const { theme, ready } = useTheme();
   const [tab, setTab] = useState<Tab>('settings');
+  // The guide replays INLINE (not in a new tab) and returns here when it ends.
+  const [showTour, setShowTour] = useState(false);
 
   return (
     <div
       dir="rtl"
       lang="he"
-      className={`min-h-screen bg-bg text-text-primary font-ui${theme === 'light' ? ' light' : ''}`}
+      className={`min-h-screen bg-bg text-text-primary font-ui${ready ? ' tg-theme-anim' : ''}${theme === 'light' ? ' light' : ''}`}
     >
       <div className="mx-auto flex max-w-2xl flex-col px-4 pt-10 pb-0">
 
@@ -96,6 +98,15 @@ export function App() {
           </span>
         </header>
 
+        {showTour ? (
+          /* ── Guide, replayed in place ───────────────────────────
+             "הצג מדריך מחדש" used to spawn a new tab; it now takes over this
+             page and hands control back to settings when the tour ends. */
+          <div className="flex animate-tg-fade-in justify-center pb-6">
+            <OnboardingTour onFinish={() => setShowTour(false)} />
+          </div>
+        ) : (
+          <>
         {/* ── Tabs ─────────────────────────────────────────────── */}
         <nav className="mb-6 flex gap-1 border-b border-border">
           {([['settings', 'הגדרות'], ['history', 'היסטוריית סריקות']] as const).map(([key, label]) => (
@@ -114,6 +125,9 @@ export function App() {
           ))}
         </nav>
 
+        {/* `key={tab}` remounts the panel on every switch so it fades in
+            instead of swapping instantly. */}
+        <div key={tab} className="animate-tg-fade-in">
         {tab === 'history' ? (
           <HistoryView />
         ) : (
@@ -139,7 +153,7 @@ export function App() {
               </ol>
               <button
                 type="button"
-                onClick={openOnboarding}
+                onClick={() => setShowTour(true)}
                 className="mt-4 rounded-lg border border-border px-4 py-2 text-xs font-medium text-text-secondary transition-colors hover:border-text-secondary hover:text-text-primary"
               >
                 הצג מדריך מחדש
@@ -166,6 +180,9 @@ export function App() {
                 </a>
               </div>
             </section>
+          </>
+        )}
+        </div>
           </>
         )}
 

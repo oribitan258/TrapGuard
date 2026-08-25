@@ -11,6 +11,8 @@ const ALLOW = new Set(
   [
     'PDF', 'DOCX', 'PPTX', 'TXT', 'MD',
     'ChatGPT', 'Claude', 'Gemini', 'Copilot', 'Perplexity',
+    // Built-in + recommended assistant brands shown in the supported-sites list.
+    'Grok', 'DeepSeek', 'Le', 'Chat', 'Mistral', 'Meta', 'Qwen',
     // The wordmark renders as a two-tone "Trap"+"Guard" (steel + ruby), so its
     // two halves appear as separate Latin tokens in innerText — both brand-name.
     'TrapGuard', 'Trap', 'Guard', 'GitHub', 'AI', 'Word', 'URL', 'https', 'http', 'www', 'com', 'github', 'io',

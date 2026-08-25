@@ -18,8 +18,10 @@ The zip is the packaged `.output/chrome-mv3` directory. It already contains:
   - **description:** Hebrew, < 132 chars
   - **version:** `1.0.0`
   - **icons:** 16 / 32 / 48 / **128** (128×128 present — required for the store tile)
+  - **host_permissions:** 9 enumerated AI-assistant patterns (see justifications)
 - Self-hosted fonts (`fonts/*.woff2`) — **zero external network calls**.
-- Engine, gate, bridge, popup, options, onboarding, background.
+- Engine, gate, bridge, popup, options, background. (There is no standalone
+  onboarding page — the guide renders inline on the options page on request.)
 
 ## What the OWNER must supply (not in the repo)
 
@@ -31,24 +33,35 @@ The zip is the packaged `.output/chrome-mv3` directory. It already contains:
 | **Screenshots** | 1280×800 or 640×400, at least one. Suggest: the Alert & Reveal overlay on ChatGPT, the options page, the scan-history view. (The `e2e/screens.spec.ts` harness can produce candidates.) |
 | **Promo tile (optional)** | 440×280 small promo tile improves placement. |
 | **Category & language** | Category: *Productivity* (or *Developer Tools*). Primary language: Hebrew. |
-| **Single-purpose statement** | "Detects hidden prompt-injection instructions in academic files before they are uploaded to AI assistants." |
+| **Single-purpose statement** | "Detects hidden prompt-injection instructions in academic files before they are uploaded to AI assistants." (One purpose, applied uniformly across the supported assistants — see the permission justification below for why the host list is what it is.) |
 | **Permission justifications** | Reviewers WILL ask. Pre-written below. |
 
 ## Permission justifications (paste into the review form)
 
-- **`host_permissions` (chatgpt.com, chat.openai.com, claude.ai):** the gate must
-  run at `document_start` on the supported AI surfaces to intercept file uploads
-  before they leave the browser.
+- **`host_permissions` — the 9 AI-assistant match patterns** (`chatgpt.com`,
+  `chat.openai.com`, `claude.ai`, `gemini.google.com`, `copilot.microsoft.com`,
+  `perplexity.ai`, `www.perplexity.ai`, `grok.com`, `chat.deepseek.com`): the gate
+  must run at `document_start` on each supported AI surface to intercept a file
+  upload *before* it leaves the browser — the extension's entire purpose. This is
+  an explicit, enumerated list of AI assistants, **not** a broad `https://*/*`
+  install grant. Each site also has a user-facing on/off toggle in settings.
+  *(If a reviewer asks why so many: the product protects students at the moment
+  they upload an assignment to an AI assistant; covering only some assistants
+  would leave the others silently unprotected.)*
 - **`optional_host_permissions: https://*/*`:** NOT requested at install. Only
-  used if the user explicitly adds a custom AI site in settings; the host is then
+  used if the user explicitly adds a custom AI site in settings, or enables one of
+  the opt-in "recommended" sites (Le Chat, Meta AI, Qwen); the host is then
   requested at runtime via `chrome.permissions.request` behind a user gesture.
-- **`scripting`:** registers the gate/bridge content scripts on user-added custom
-  AI sites (dynamic `chrome.scripting.registerContentScripts`).
+- **`scripting`:** registers the gate/bridge content scripts on the opt-in and
+  user-added AI sites (dynamic `chrome.scripting.registerContentScripts`).
 - **`storage`:** settings (sync) + scan history & pause flag (local, metadata-only).
 - **`web_accessible_resources` (`engine.js`, `fonts/*.woff2`, matches `https://*/*`,
   `use_dynamic_url`):** the engine Worker is spawned from the page context and the
   overlay loads bundled fonts from the extension origin; the rotating dynamic URL
   prevents fingerprinting. No secrets or user data in these resources.
+  *(On sites whose CSP forbids `blob:` workers — e.g. Google properties — the same
+  engine runs in the extension's background service worker instead; still 100%
+  local, still no network.)*
 
 ## Data-use disclosures (developer console)
 

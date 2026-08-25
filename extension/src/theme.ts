@@ -28,8 +28,13 @@ export async function getTheme(): Promise<Theme> {
 /**
  * React hook for the theme. Persists changes to storage.sync AND stays live:
  * a change made on any surface re-applies here with no reload (Bug-B fix).
+ *
+ * `ready` is false until the stored preference has been read. Gate the theme
+ * CROSSFADE on it (`tg-theme-anim`): the first paint always starts from the dark
+ * default, so animating the correction to a stored `light` would flash dark on
+ * every page open. Once ready, a real toggle animates.
  */
-export function useTheme(): { theme: Theme; setTheme: (t: Theme) => void } {
-  const { value, set } = useStorageValue<Theme>('sync', THEME_KEY, DEFAULT_THEME, parseTheme);
-  return { theme: value, setTheme: set };
+export function useTheme(): { theme: Theme; setTheme: (t: Theme) => void; ready: boolean } {
+  const { value, set, hydrated } = useStorageValue<Theme>('sync', THEME_KEY, DEFAULT_THEME, parseTheme);
+  return { theme: value, setTheme: set, ready: hydrated };
 }

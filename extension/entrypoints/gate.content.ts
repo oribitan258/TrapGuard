@@ -254,10 +254,16 @@ function installGate(): void {
   }
 
   // Read a Request's body as a Blob for the generic scan — but only when its
-  // content-type is binary/unknown (skip JSON/text/form, never document uploads).
+  // content-type is binary/unknown (skip JSON/text/multipart, never document
+  // uploads). NOT excluding x-www-form-urlencoded here: that's exactly the
+  // header Gemini's resumable-upload XHR sends alongside a raw-binary-string
+  // body (see binaryStringDocument above) — a site can set that header on a
+  // `Request` the same way. `blobIsInfected(blob, true)` still gates on the
+  // actual byte content (isDocumentBytes) below, so an ordinary urlencoded
+  // form body just won't match and passes through untouched either way.
   async function readRequestBlob(req: Request): Promise<Blob | null> {
     const ct = req.headers.get('content-type') ?? '';
-    if (/json|text\/|x-www-form-urlencoded|multipart/i.test(ct)) return null;
+    if (/json|text\/|multipart/i.test(ct)) return null;
     const blob = await req.clone().blob();
     return blob.size >= FILE_SINK_MIN_BYTES ? blob : null;
   }
@@ -340,6 +346,29 @@ function installGate(): void {
   // drop them when infected. Small frames and string payloads (control/ping/JSON)
   // pass through untouched so legitimate messaging is never disturbed.
 
+  // A "binary string" body: some sites (observed on Gemini's resumable upload —
+  // POST .../upload?upload_id=...&upload_protocol=resumable, content-type
+  // application/x-www-form-urlencoded) call XHR send() with the raw file bytes
+  // encoded as a JS STRING (one char code = one byte) instead of a Blob/
+  // ArrayBuffer, so the checks above never see it. We deliberately never scan
+  // ordinary strings — the overwhelming majority of string bodies on the web are
+  // JSON/text/RPC traffic, and scanning all of it would be both wasteful and a
+  // false-positive risk. So only convert when the first 4 bytes POSITIVELY match
+  // a document magic number (the same cheap gate `isDocumentBytes` already uses
+  // for the hot Blob/ArrayBuffer path) — no ordinary JSON/text/RPC body starts
+  // with "%PDF" or the ZIP local-file-header signature, so this can't newly flag
+  // normal traffic. The size check comes first so short control strings never
+  // pay even the 4-byte peek.
+  function binaryStringDocument(str: string): Blob | null {
+    if (str.length < FILE_SINK_MIN_BYTES) return null;
+    const peek = new Uint8Array(4);
+    for (let i = 0; i < 4; i++) peek[i] = str.charCodeAt(i) & 0xff;
+    if (!isDocumentBytes(peek)) return null;
+    const bytes = new Uint8Array(str.length);
+    for (let i = 0; i < str.length; i++) bytes[i] = str.charCodeAt(i) & 0xff;
+    return new Blob([bytes]);
+  }
+
   // A scannable payload = a binary blob big enough to be a file (not a ping).
   function scannableBlob(data: unknown): Blob | null {
     if (data instanceof Blob) return data.size >= FILE_SINK_MIN_BYTES ? data : null;
@@ -350,7 +379,8 @@ function installGate(): void {
       const view = data as ArrayBufferView;
       return view.byteLength >= FILE_SINK_MIN_BYTES ? new Blob([view as BlobPart]) : null;
     }
-    return null; // strings, small/control frames → never scanned
+    if (typeof data === 'string') return binaryStringDocument(data);
+    return null; // small/control frames → never scanned
   }
 
   async function blobIsInfected(blob: Blob, documentsOnly = false): Promise<boolean> {

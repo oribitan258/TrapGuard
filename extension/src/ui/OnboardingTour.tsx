@@ -1,15 +1,27 @@
-// TrapGuard first-run onboarding - 3-step tour.
+// TrapGuard onboarding tour — the 3-step card. It only ever appears inline on
+// the options page, opened manually via "הצג מדריך מחדש" (entrypoints/options/
+// App.tsx), and returns to settings when it ends. There is no auto-open on
+// install and no separate tab/page — the card is the entire surface.
+// Host-agnostic on purpose: it renders only itself and reports completion
+// through `onFinish`, so the host decides what "done" means.
+//
 // WEB-ADAPTED (not a port of the desktop VeilGuard flow): TrapGuard brand, and
 // the doctrine framing is intercept-at-upload -> REVEAL the hidden text -> YOU
 // block/allow. Deliberately NOT the desktop "cleans/sanitizes every file you
 // open" wording (MVP is reveal + manual guidance, never silent rewriting).
 // Hebrew/RTL only. Tailwind v4 logical properties. Dark default + light theme.
-import { useState } from 'react';
-import { ShieldLogo, Logotype, Wordmark } from '../../src/ui/Brand';
-import { useTheme } from '../../src/theme';
-import { markOnboardingSeen } from '../../src/onboarding';
+import { useEffect, useRef, useState } from 'react';
+import { ShieldLogo, Logotype, Wordmark } from './Brand';
 
 const TOTAL = 3;
+// Plain opacity + inline transition, driven entirely from JS — NOT the
+// `animate-tg-fade-in` CSS keyframe used elsewhere. Swapping a class between
+// a `both`-fill-mode keyframe animation and a transitioned utility class is
+// unreliable across browsers (the animation's held end-state can suppress
+// the transition it hands off to), which is why the keyframe version only
+// ever produced a hard cut. A raw opacity value that WE flip 1→0→1 always
+// transitions, with no animation/transition cascade ambiguity.
+const FADE_MS = 420;
 
 function ChevronNext() {
   // Points to inline-start (left in RTL) - mirrors under RTL.
@@ -149,36 +161,61 @@ const STEPS: StepContent[] = [
   },
 ];
 
-export function App() {
-  const { theme } = useTheme();
-  const [step, setStep] = useState(0);
+interface OnboardingTourProps {
+  /** Called after the tour is completed or skipped (the "seen" flag is already
+   *  persisted by then). The host decides where to go next. */
+  onFinish: () => void;
+}
 
-  const finish = (): void => {
-    void markOnboardingSeen();
-    // window.close() is blocked for tabs opened via chrome.tabs.create, so close
-    // through the tabs API (getCurrent needs no "tabs" permission for our own id),
-    // falling back to window.close() if that path is unavailable.
-    void browser.tabs
-      .getCurrent()
-      .then((t) => (t?.id != null ? browser.tabs.remove(t.id) : undefined))
-      .catch(() => window.close());
+export function OnboardingTour({ onFinish }: OnboardingTourProps) {
+  const [step, setStep] = useState(0);
+  const [opacity, setOpacity] = useState(1);
+  const timeoutRef = useRef<number | undefined>(undefined);
+  const rafRef = useRef<number | undefined>(undefined);
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(timeoutRef.current);
+      if (rafRef.current !== undefined) cancelAnimationFrame(rafRef.current);
+    },
+    [],
+  );
+
+  // Fade the current step OUT (opacity -> 0), swap to the target step once
+  // that finishes, then fade the new one IN. The double rAF matters: the new
+  // step mounts already at opacity 0 (React state, not a class), and a
+  // transition only plays if the browser gets to PAINT that 0 before we flip
+  // to 1 — one rAF lands before paint, the second guarantees paint happened.
+  const advance = (target: number | 'finish'): void => {
+    if (opacity === 0) return; // a transition is already in flight
+    setOpacity(0);
+    timeoutRef.current = window.setTimeout(() => {
+      if (target === 'finish') {
+        onFinish();
+        return;
+      }
+      setStep(target);
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = requestAnimationFrame(() => setOpacity(1));
+      });
+    }, FADE_MS);
   };
+
   const next = (): void => {
-    if (step < TOTAL - 1) setStep(step + 1);
-    else finish();
+    advance(step < TOTAL - 1 ? step + 1 : 'finish');
   };
 
   const s = STEPS[step]!;
 
   return (
-    <div
-      dir="rtl"
-      lang="he"
-      className={`flex min-h-screen items-center justify-center bg-bg p-6 font-ui text-text-primary${
-        theme === 'light' ? ' light' : ''
-      }`}
-    >
-      <div className="flex w-full max-w-xl flex-col rounded-2xl border border-border bg-bg-elevated p-8 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.6)]">
+    <div className="flex w-full max-w-xl flex-col rounded-2xl border border-border bg-bg-elevated p-8 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.6)]">
+      {/* `key={step}` remounts the WHOLE card body (header + content + footer)
+          so the entire step — dots, skip, CTA included — fades as one unit,
+          not just the middle title/body/visual block. `opacity`/`advance` in
+          the component body drive a real crossfade (fade out, swap, fade in)
+          via a plain inline transition — see the comment on `advance`. The
+          outer card (border/shadow) stays put so only the step contents move. */}
+      <div key={step} className="flex flex-col" style={{ opacity, transition: `opacity ${FADE_MS}ms ease-in-out` }}>
         {/* Header: step indicator · brand · skip */}
         <div className="mb-2 flex items-center justify-between">
           <span className="text-xs font-medium text-text-secondary">
@@ -188,7 +225,7 @@ export function App() {
           <Logotype size={22} />
           <button
             type="button"
-            onClick={finish}
+            onClick={onFinish}
             className="text-xs font-medium text-text-secondary transition-colors hover:text-crimson"
           >
             דלג

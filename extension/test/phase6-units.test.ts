@@ -1,6 +1,14 @@
 // Phase 6 unit vectors for the pure (browser-free) settings/sites/history logic.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { normalizeHost } from '../src/sites';
+import {
+  normalizeHost,
+  canonicalHost,
+  isBuiltinHost,
+  STATIC_SITES,
+  RECOMMENDED_SITES,
+  SUPPORTED_MATCHES,
+  originPattern,
+} from '../src/sites';
 import { isInterceptionActive } from '../src/settings';
 import { entryFromReport, appendHistory, HISTORY_KEY, type HistoryEntry } from '../src/history';
 import type { Report } from '../src/engine/schema';
@@ -19,6 +27,53 @@ describe('normalizeHost', () => {
     expect(normalizeHost('no spaces.com here')).toBeNull();
     expect(normalizeHost('http://')).toBeNull();
     expect(normalizeHost('-bad-.com')).toBeNull();
+  });
+});
+
+describe('canonicalHost', () => {
+  it('strips a leading www so www-served sites hit their own toggle key', () => {
+    // Perplexity redirects perplexity.ai → www.perplexity.ai; the settings key
+    // is the bare host, so without this the site toggle governed nothing.
+    expect(canonicalHost('www.perplexity.ai')).toBe('perplexity.ai');
+  });
+  it('leaves other hosts untouched (incl. multi-label ones)', () => {
+    expect(canonicalHost('gemini.google.com')).toBe('gemini.google.com');
+    expect(canonicalHost('chat.deepseek.com')).toBe('chat.deepseek.com');
+  });
+});
+
+describe('built-in site coverage', () => {
+  // The mainstream assistants must be protected OUT OF THE BOX — Gemini being
+  // opt-in shipped the most-used tool here unprotected by default.
+  const MUST_BE_BUILTIN = [
+    'chatgpt.com',
+    'claude.ai',
+    'gemini.google.com',
+    'copilot.microsoft.com',
+    'perplexity.ai',
+  ];
+
+  for (const host of MUST_BE_BUILTIN) {
+    it(`${host} is built in (no opt-in required)`, () => {
+      expect(isBuiltinHost(host)).toBe(true);
+    });
+  }
+
+  it('every built-in host is actually injected by the manifest matches', () => {
+    // STATIC_SITES drives the UI; SUPPORTED_MATCHES drives host_permissions and
+    // the content-script matches. A host in one but not the other is a site the
+    // UI claims to protect but the gate never runs on (or vice versa).
+    const matches = new Set<string>(SUPPORTED_MATCHES);
+    for (const site of STATIC_SITES) {
+      expect(matches.has(originPattern(site.host)), `${site.host} missing from SUPPORTED_MATCHES`).toBe(true);
+    }
+  });
+
+  it('recommended (opt-in) sites are NOT statically injected', () => {
+    for (const site of RECOMMENDED_SITES) {
+      expect(isBuiltinHost(site.host)).toBe(false);
+      expect(site.builtin).toBe(false);
+    }
   });
 });
 

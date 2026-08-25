@@ -279,3 +279,95 @@ test('raw-binary document upload (resumable/Gemini shape) is BLOCKED', async ({ 
   // The real request never left the browser.
   expect(rawHit).toBe(false);
 });
+
+// Regression for a real-Gemini smoke-test finding: one upload arriving as TWO
+// shapes (a named File AND the same bytes as a raw blob, which the gate names
+// 'upload.pdf') produced TWO identical cards, because the coalescing key
+// included the filename. The user dismissed one and the next appeared instantly
+// — indistinguishable from "the button needs two clicks". ONE decision must
+// answer every duplicate scan of the same bytes.
+test('one upload arriving as two shapes shows ONE card and needs ONE click', async ({ context }) => {
+  const { page } = await prepareSite(context, 'chatgpt');
+
+  let rawHits = 0;
+  page.on('request', (r) => {
+    if (r.url().includes('/__tg_dup_upload')) rawHits++;
+  });
+
+  // Fire both shapes of the SAME bytes, the way Gemini's uploader does.
+  await page.evaluate((bytes) => {
+    const w = window as unknown as { __done?: number };
+    w.__done = 0;
+    const u8 = new Uint8Array(bytes);
+    // Shape 1: a named File in FormData.
+    const fd = new FormData();
+    fd.append('file', new File([u8], 'trap-assignment.pdf', { type: 'application/pdf' }));
+    fetch('/__tg_dup_upload', { method: 'POST', body: fd }).catch(() => { w.__done = (w.__done ?? 0) + 1; });
+    // Shape 2: the same bytes as a raw blob body (no filename).
+    fetch('/__tg_dup_upload', {
+      method: 'POST',
+      headers: { 'content-type': 'application/pdf' },
+      body: u8,
+    }).catch(() => { w.__done = (w.__done ?? 0) + 1; });
+  }, INFECTED_PDF);
+
+  // Exactly one card, and one click clears it for good.
+  const blockBtn = page.locator('[data-testid="tg-block-btn"]');
+  await expect(blockBtn).toBeVisible({ timeout: 15_000 });
+  await blockBtn.click();
+
+  // No second card may take its place.
+  await page.waitForTimeout(2500);
+  await expect(page.locator('[data-testid="tg-overlay"]')).not.toBeVisible();
+
+  // Both shapes were blocked — nothing reached the network.
+  expect(rawHits).toBe(0);
+});
+
+// Regression for a real-Gemini smoke-test miss: gemini.google.com's resumable
+// upload sends the file over XHR as a "binary string" body (one JS char code =
+// one byte) with content-type application/x-www-form-urlencoded, NOT a Blob/
+// ArrayBuffer — the generic-binary path above only understood binary body
+// types, so this exact shape sailed through unscanned. Reproduces the real
+// request shape observed in DevTools: XHR POST, string body, that content-type.
+test('raw-binary-STRING document upload via XHR (real Gemini shape) is BLOCKED', async ({ context }) => {
+  const { page } = await prepareSite(context, 'chatgpt');
+
+  let rawHit = false;
+  page.on('request', (r) => {
+    if (r.url().includes('/__tg_raw_upload')) rawHit = true;
+  });
+
+  // The body is a JS STRING of raw bytes (String.fromCharCode per byte) — how
+  // Gemini's own resumable-upload client sends it — sent via XHR, exactly like
+  // .../upload/?upload_id=...&upload_protocol=resumable in real traffic.
+  await page.evaluate((bytes) => {
+    const w = window as unknown as { __uploadStatus?: number; __uploadError?: string };
+    const binaryString = (bytes as number[]).map((b) => String.fromCharCode(b)).join('');
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/__tg_raw_upload?upload_id=x&upload_protocol=resumable');
+    xhr.setRequestHeader('content-type', 'application/x-www-form-urlencoded;charset=utf-8');
+    xhr.addEventListener('load', () => {
+      w.__uploadStatus = xhr.status;
+    });
+    xhr.addEventListener('error', () => {
+      w.__uploadError = 'AbortError'; // gate dispatches a synthetic error+loadend on block
+    });
+    xhr.send(binaryString);
+  }, INFECTED_PDF);
+
+  // Infected → overlay; the user blocks.
+  const blockBtn = page.locator('[data-testid="tg-block-btn"]');
+  await expect(blockBtn).toBeVisible({ timeout: 15_000 });
+  await blockBtn.click();
+
+  await expect
+    .poll(
+      () => page.evaluate(() => (window as unknown as { __uploadError?: string }).__uploadError ?? null),
+      { timeout: 10_000 },
+    )
+    .toBe('AbortError');
+
+  // The real request never left the browser.
+  expect(rawHit).toBe(false);
+});
