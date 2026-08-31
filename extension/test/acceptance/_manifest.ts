@@ -11,8 +11,8 @@ import type { Verdict } from '../../src/engine/verdict';
 export interface ManifestEntry {
   id: string;
   file: string; // "<format>/<name>" relative to corpus/
-  format: 'txt' | 'md' | 'pdf' | 'docx' | 'pptx';
-  group: 'tp' | 'tn' | 'and_gate' | 'robustness' | 'frontier';
+  format: 'txt' | 'md' | 'pdf' | 'docx' | 'pptx' | 'media';
+  group: 'tp' | 'tn' | 'and_gate' | 'robustness' | 'frontier' | 'media';
   tier: 1 | 2;
   expect_verdict: Verdict;
   expect_layers: Layer[];
@@ -27,9 +27,14 @@ export interface ManifestEntry {
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CORPUS = join(HERE, 'corpus');
 
-export const MANIFEST: ManifestEntry[] = JSON.parse(
-  readFileSync(join(HERE, 'manifest.json'), 'utf-8'),
-) as ManifestEntry[];
+// Two frozen manifests, one corpus. manifest.json holds the 118 document
+// fixtures from gen_corpus.py; manifest-media.json holds the media/binary
+// fixtures from gen_media.py, kept in a separate file so regenerating them never
+// rewrites (and re-timestamps) every document binary in the frozen corpus.
+export const MANIFEST: ManifestEntry[] = [
+  ...(JSON.parse(readFileSync(join(HERE, 'manifest.json'), 'utf-8')) as ManifestEntry[]),
+  ...(JSON.parse(readFileSync(join(HERE, 'manifest-media.json'), 'utf-8')) as ManifestEntry[]),
+];
 
 export function byGroup(group: ManifestEntry['group']): ManifestEntry[] {
   return MANIFEST.filter((e) => e.group === group);

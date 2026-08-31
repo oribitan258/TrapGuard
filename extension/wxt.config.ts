@@ -1,6 +1,7 @@
 import { defineConfig } from 'wxt';
 import tailwindcss from '@tailwindcss/vite';
 import { SUPPORTED_MATCHES } from './src/sites';
+import pkg from './package.json' with { type: 'json' };
 
 // TrapGuard MV3 extension — WXT config.
 export default defineConfig({
@@ -69,5 +70,12 @@ export default defineConfig({
   },
   vite: () => ({
     plugins: [tailwindcss()],
+    // Build stamp compiled into the content scripts. The gate runs in the page's
+    // MAIN world and is idempotent, so when two TrapGuard builds are loaded at
+    // once (a store install plus a load-unpacked dev build) only ONE gate
+    // installs and the other silently bails — with no way to tell which. This
+    // makes `window.__trapguardGate.build` answer that in one console line.
+    // MAIN world has no browser.runtime, so the version must be inlined here.
+    define: { __TG_BUILD__: JSON.stringify(pkg.version) },
   }),
 });

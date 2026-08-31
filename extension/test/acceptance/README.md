@@ -27,9 +27,12 @@ engine.
 
 ```
 manifest.json              # frozen, doctrine-labelled expectations (committed)
+manifest-media.json        # frozen expectations for the media/binary class
 corpus/{pdf,docx,pptx,txt} # frozen real fixtures (committed)
+corpus/media               # frozen image / video / audio / archive fixtures
 generator/
   gen_corpus.py            # entry: emits corpus/** + manifest.json
+  gen_media.py             # entry: emits corpus/media/** + manifest-media.json
   payloads.py              # adversarial / innocent / visible-warning pools (EN+HE)
   builders/{pdf,docx,pptx,txt}.py   # attacker-minded real-document writers
 _manifest.ts               # typed loader + File factory (asserts vs manifest only)
@@ -39,6 +42,7 @@ and_gate.test.ts           # two-condition AND-gate matrix per structural layer
 alert_reveal.test.ts       # verbatim payload + location + schema contract
 robustness.test.ts         # corrupt / encrypted / image-only / empty
 frontier.test.ts           # Tier-2 beyond-spec (may xfail → QA-BACKLOG)
+media.test.ts              # Tier-1 media/binary uploads are never a threat
 independence.test.ts       # enforces Guardrail 1 (no engine import in generator)
 SPEC-COVERAGE.md           # doctrine → test(s) matrix
 ```
@@ -60,6 +64,15 @@ still never imports the engine itself):
 ```bash
 # from the repo root
 uv run --project legacy/engine python extension/test/acceptance/generator/gen_corpus.py
+```
+
+The media class is generated separately (stdlib only — no document writers
+needed) so regenerating it never rewrites and re-timestamps the 118 frozen
+document binaries:
+
+```bash
+# from the repo root
+uv run --project legacy/engine python extension/test/acceptance/generator/gen_media.py
 ```
 
 The committed `corpus/**` + `manifest.json` are the frozen source of truth; the

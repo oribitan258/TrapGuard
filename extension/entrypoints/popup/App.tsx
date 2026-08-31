@@ -55,6 +55,16 @@ export function App() {
       <header className="flex items-center gap-2 px-3.5 py-2.5">
         <ShieldLogo size={26} />
         <Wordmark className="text-sm leading-none" />
+        {/* Build number. A version is the first thing anyone needs when a report
+            says "it still does X" — and it is the only way to tell, at a glance,
+            that the copy actually running is the one you think it is. LTR-isolated
+            per the RTL mandate (inline numbers). */}
+        <span
+          dir="ltr"
+          className="text-[10px] leading-none text-text-secondary/70 [unicode-bidi:isolate]"
+        >
+          {browser.runtime.getManifest().version}
+        </span>
         <div className="ms-auto flex items-center gap-1.5">
           <span className={`flex items-center gap-1.5 text-xs font-medium ${paused ? 'text-amber' : 'text-emerald'}`}>
             <span

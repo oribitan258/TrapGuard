@@ -1,6 +1,11 @@
 import { SUPPORTED_MATCHES } from '../src/sites';
 import { shouldBlock, type Verdict } from '../src/engine/verdict';
-import { sniffUploadName, isDocumentBytes, FILE_SINK_MIN_BYTES } from '../src/sniff';
+import {
+  sniffUploadName,
+  isDocumentBytes,
+  isScannableUpload,
+  FILE_SINK_MIN_BYTES,
+} from '../src/sniff';
 import {
   TG_CHANNEL,
   isCrossWorldMessage,
@@ -50,7 +55,7 @@ interface BlockDetail {
 // marker + 'trapguard:blocked' event are the ONLY on-demand signals the gate
 // emits; the real Alert & Reveal overlay consumes a richer event in Phase 5.
 interface GateWindow extends Window {
-  __trapguardGate?: { phase: number; ready: boolean };
+  __trapguardGate?: { phase: number; ready: boolean; build: string };
   __trapguardReady?: boolean;
   __trapguardLastBlock?: BlockDetail;
   __trapguardLastAllow?: { name: string; ts: number };
@@ -114,6 +119,28 @@ function installGate(): void {
   const gateHello: GateHello = { channel: TG_CHANNEL, kind: 'gate-hello' };
   window.postMessage(gateHello, window.location.origin);
 
+  // ── non-document skip (name-hinted, CONTENT-confirmed) ────────────────────
+  // A photo / screen recording / voice note carries no honeypot surface, and
+  // before the engine's binary guard, scanning one produced the zero-width false
+  // positive that alarmed on nearly every image upload. Skipping those saves a
+  // worker round-trip and a scan-history row.
+  //
+  // The extension alone must NEVER decide, though: a honeypot PDF named
+  // `assignment.png` would then be skipped outright on a site that content-sniffs
+  // and parses it anyway. So a denylisted name is only skipped once a 4-byte
+  // magic peek confirms it is not a document container. That peek is the same
+  // `isDocumentBytes` gate the raw-binary fetch/XHR path already uses.
+  async function shouldScan(file: File): Promise<boolean> {
+    if (file.size === 0) return false;
+    if (isScannableUpload(file.name)) return true;
+    try {
+      const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+      return isDocumentBytes(head); // mis-named document → scan it after all
+    } catch {
+      return true; // can't read the peek → scan (fail toward protection)
+    }
+  }
+
   // ── verdict request (one in-flight promise per File reference) ────────────
   const verdictCache = new WeakMap<File, Promise<Verdict>>();
 
@@ -168,6 +195,9 @@ function installGate(): void {
   }
 
   // ── File extraction from request bodies ───────────────────────────────────
+  // Extraction stays NAME-BLIND: every File in the body is a candidate. The
+  // non-document skip happens later in shouldScan(), which never trusts the
+  // extension on its own.
   function extractFiles(body: BodyInit | null | undefined, method: string): File[] {
     if (body instanceof FormData) {
       const out: File[] = [];
@@ -227,6 +257,7 @@ function installGate(): void {
       return; // extraction failure → fail open
     }
     for (const file of files) {
+      if (!(await shouldScan(file))) continue;
       const verdict = await getVerdict(file);
       if (shouldBlock(verdict)) {
         markBlocked(file, verdict);
@@ -319,6 +350,7 @@ function installGate(): void {
     // the real send until the verdict is transparent to the caller.
     void (async () => {
       for (const file of files) {
+        if (!(await shouldScan(file))) continue;
         const verdict = await getVerdict(file);
         if (shouldBlock(verdict)) {
           markBlocked(file, verdict);
@@ -460,6 +492,7 @@ function installGate(): void {
         if (files.length === 0) return originalSendBeacon(url, data);
         void (async () => {
           for (const file of files) {
+            if (!(await shouldScan(file))) continue;
             const verdict = await getVerdict(file);
             if (shouldBlock(verdict)) { markBlocked(file, verdict); return; } // drop
           }
@@ -477,11 +510,18 @@ function installGate(): void {
   }
 
   // ── capture-phase early grab (pre-warm the verdict cache) ─────────────────
-  function prewarm(files: FileList | null | undefined): void {
+  // ArrayLike, not FileList: the File System Access hook below has a plain array.
+  function prewarm(files: ArrayLike<File> | null | undefined): void {
     if (!interceptionActive) return;
     if (!files) return;
     for (const file of Array.from(files)) {
-      if (file.size > 0) void getVerdict(file);
+      // Same content-confirmed skip as the upload paths: a picked/dropped/pasted
+      // image must not reach the engine. This listener fires at SELECTION time,
+      // so before the skip an image popped the overlay before any upload even
+      // started — the exact shape of the reported bug.
+      void shouldScan(file).then((yes) => {
+        if (yes) void getVerdict(file);
+      });
     }
   }
   document.addEventListener(
@@ -492,6 +532,38 @@ function installGate(): void {
     },
     true,
   );
+  // File System Access API — the FOURTH pick vector. A site that opens its
+  // picker with showOpenFilePicker() gets a FileSystemFileHandle back and never
+  // creates an <input type="file">, so NO change event is ever dispatched and the
+  // capture-phase listeners above are blind to it. Chrome-only, and increasingly
+  // what modern web apps use. Observing the handles here keeps every pick vector
+  // converging on the one engine (Unified Engine Doctrine). We only OBSERVE — the
+  // original picker's return value is passed through untouched.
+  interface FilePickerWindow {
+    showOpenFilePicker?: (...args: unknown[]) => Promise<FileSystemFileHandle[]>;
+  }
+  const pickerWindow = window as unknown as FilePickerWindow;
+  const originalShowOpenFilePicker = pickerWindow.showOpenFilePicker;
+  if (typeof originalShowOpenFilePicker === 'function') {
+    pickerWindow.showOpenFilePicker = async function (
+      ...args: unknown[]
+    ): Promise<FileSystemFileHandle[]> {
+      const handles = await originalShowOpenFilePicker.apply(window, args);
+      if (interceptionActive) {
+        void (async () => {
+          for (const handle of handles) {
+            try {
+              prewarm([await handle.getFile()]);
+            } catch {
+              /* handle revoked / unreadable → nothing to prewarm */
+            }
+          }
+        })();
+      }
+      return handles;
+    };
+  }
+
   document.addEventListener('drop', (event) => prewarm((event as DragEvent).dataTransfer?.files), true);
   document.addEventListener(
     'paste',
@@ -500,11 +572,16 @@ function installGate(): void {
   );
 
   Object.defineProperty(window, '__trapguardGate', {
-    value: { phase: 1, ready: true },
+    // `build` is the extension version compiled in at bundle time (see
+    // wxt.config.ts). The gate is idempotent and MAIN-world, so when two builds
+    // are loaded at once exactly one installs — this says which.
+    value: { phase: 1, ready: true, build: __TG_BUILD__ },
     writable: false,
     configurable: true,
   });
-  console.debug('[TrapGuard] gate installed (MAIN world): fetch+XHR hooked, capture grabs armed');
+  console.debug(
+    `[TrapGuard ${__TG_BUILD__}] gate installed (MAIN world): fetch+XHR hooked, capture grabs armed`,
+  );
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {

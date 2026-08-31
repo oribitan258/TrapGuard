@@ -19,6 +19,9 @@ doctrine. (V = vitest acceptance suite; E2E = `extension/e2e/acceptance`.)
 | **DOCX: hidden_attr / white_on_white / tiny_font** | Detection Engine | `detection_tp` + `and_gate` |
 | **PPTX: speaker_notes / off_slide** | Detection Engine | `detection_tp` + `and_gate` |
 | **`is_adversarial` precision (no FP on innocents)** | Detection Engine | `detection_tn_fp` (near-keyword innocents, concealed-but-innocent, EN+HE) |
+| **A false positive is a product failure — media/binary uploads are never a threat** | Threat Model | `media` (PNG/JPEG/GIF/WebP/MP4/MP3/woff2/zip, incl. fixtures seeded with EVERY zero-width byte sequence, renamed `.txt`/`.md`, and no extension at all) + `test/binary-upload.test.ts` |
+| **`zero_width` must only ever be shown real TEXT** | Threat Model | `media` (binary decoded as UTF-8 manufactures zero-width codepoints — artefact, not payload); `test/binary-upload.test.ts` (`isBinaryContent` unit cases) |
+| **Content-based routing never weakens detection** | Scan Entry Points | `test/binary-upload.test.ts` (known-infected PDF/DOCX/PPTX/TXT fixtures re-scanned with NO extension still match the Python oracle's tuple). Scope: routing by content applies to UNRECOGNISED extensions; a file declaring `.txt`/`.md` keeps the text path (see `scan.ts`) |
 | **Robustness: CORRUPT / ENCRYPTED / OVERSIZED / empty** | Phase 7 | `robustness` + existing `test/robustness.test.ts` (OVERSIZED) |
 | **Unified engine — ONE `scan()` seam for every vector** | Scan Entry Points | whole suite routes through `src/engine/scan.ts`; E2E `unified_vectors` (picker/drag/paste) |
 | **Gate awaits verdict; blocks `infected` via AbortError (fetch AND XHR)** | Runtime Model | E2E `gate` |

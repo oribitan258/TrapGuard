@@ -576,9 +576,10 @@ async function startBridge(): Promise<void> {
   announce();
 
   console.debug(
-    `[TrapGuard] bridge ready (isolated world): relay + overlay + gate-config armed; engine=${
-      worker !== null ? 'in-page worker' : 'background (page CSP blocks blob workers)'
-    }`,
+    `[TrapGuard ${__TG_BUILD__}] bridge ready (isolated world) on ${host}: relay + overlay + ` +
+      `gate-config armed; engine=${
+        worker !== null ? 'in-page worker' : 'background (page CSP blocks blob workers)'
+      }`,
   );
 }
 

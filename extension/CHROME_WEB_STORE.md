@@ -74,7 +74,7 @@ The zip is the packaged `.output/chrome-mv3` directory. It already contains:
 
 ## Pre-submit sanity
 
-- [ ] Bump `version` in `wxt.config.ts` manifest if re-uploading.
+- [ ] Bump `version` in `extension/package.json` if re-uploading (WXT derives `manifest.version` from it — there is NO version field in `wxt.config.ts`).
 - [ ] `pnpm compile && pnpm lint && pnpm test` all green.
 - [ ] `pnpm zip` → upload the chrome zip.
 - [ ] Load-unpacked `.output/chrome-mv3` once in Chrome to smoke-test the overlay.

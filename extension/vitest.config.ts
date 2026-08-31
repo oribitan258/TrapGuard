@@ -4,6 +4,9 @@ import { defineConfig } from 'vitest/config';
 // the engine runs exactly as it does inside the Web Worker. Tests live under
 // test/; .output and WXT internals are excluded.
 export default defineConfig({
+  // Mirror wxt.config.ts's build stamp so a test that ever imports a content
+  // script does not hit an undefined global.
+  define: { __TG_BUILD__: JSON.stringify('test') },
   test: {
     environment: 'happy-dom',
     // Polyfill the browser-Worker globals pdf.js needs (canvas + recent TC39

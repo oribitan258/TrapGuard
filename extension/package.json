@@ -2,7 +2,7 @@
   "name": "trapguard-extension",
   "description": "TrapGuard — MV3 browser extension that detects hidden academic AI prompt-injection honeypots before a file is uploaded to ChatGPT/Claude. 100% local.",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "scripts": {
     "dev": "wxt",
@@ -32,6 +32,7 @@
     "@napi-rs/canvas": "^1.0.0",
     "@playwright/test": "^1.49.0",
     "@tailwindcss/vite": "^4.0.0",
+    "@types/node": "^25.9.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@wxt-dev/module-react": "^1.1.3",

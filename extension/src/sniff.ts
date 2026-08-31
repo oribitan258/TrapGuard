@@ -1,15 +1,22 @@
-// Content-type sniffing for binary upload payloads that arrive WITHOUT a
-// filename — i.e. the alternative egress sinks (WebSocket / WebRTC / sendBeacon)
-// the gate now intercepts (Red-Team Vector 5 remediation). The unified engine
-// (`scan()`) picks its detection path from the file EXTENSION, so a raw
-// ArrayBuffer/Blob must be given a synthetic name with the right extension via a
-// magic-byte sniff, or PDF/OOXML honeypots sent over these transports would be
-// scanned as plain text and missed.
+// Content-type sniffing + upload-eligibility for binary payloads.
 //
-// Conservative by design: only the unambiguous magic numbers are classified;
-// anything else falls back to `.txt` (the engine's text path still catches
-// zero-width / keyword payloads). No detection-semantics change — this only
-// assigns a name to nameless bytes.
+// Two jobs:
+//  1. `sniffFileType` / `sniffUploadName` — classify NAMELESS bytes (the alt
+//     egress sinks: WebSocket / WebRTC / sendBeacon, and presigned raw-blob
+//     PUTs) so `scan()` routes them down the right detection path instead of
+//     guessing from a filename it does not have.
+//  2. `isScannableUpload` — the gate's cheap early-out so images/video/audio
+//     never reach the engine at all (no worker traffic, no scan-history row).
+//
+// Conservative by design: only unambiguous magic numbers are classified, and a
+// name is rejected ONLY when its extension positively identifies a
+// non-document. Everything else — including a file with no extension at all —
+// still goes to the engine. The engine routes an UNRECOGNISED extension by
+// content, so an extension-less document is never skipped. (A file that declares
+// .txt/.md keeps the text path even if its bytes are a PDF — see scan.ts for why
+// that scope is deliberate.)
+
+import type { FileType } from './engine/schema';
 
 /** Binary sink payloads smaller than this are treated as control/ping frames,
  *  not file uploads, and are NOT scanned (avoids breaking small messaging). */
@@ -50,16 +57,48 @@ function containsAscii(bytes: Uint8Array, ascii: string): boolean {
 }
 
 /**
+ * Classify bytes as a document type by magic number, or null when they are not a
+ * recognisable document container. OOXML (a ZIP) is disambiguated by peeking for
+ * a `ppt/` or `word/` member path; an unclassifiable ZIP yields null.
+ *
+ * This is the CONTENT half of `scan()`'s routing: it is what lets an
+ * extension-less PDF/DOCX/PPTX still be detected, and what keeps an image out of
+ * the text path. `bytes` may be a bounded prefix of the file — magic numbers sit
+ * at offset 0 and OOXML member names appear in the first local file headers.
+ */
+export function sniffFileType(bytes: Uint8Array): FileType | null {
+  if (startsWith(bytes, PDF_MAGIC)) return 'pdf';
+  if (startsWith(bytes, ZIP_MAGIC)) {
+    if (containsAscii(bytes, 'ppt/')) return 'pptx';
+    if (containsAscii(bytes, 'word/')) return 'docx';
+  }
+  return null;
+}
+
+/**
  * Return a synthetic upload filename whose extension routes the bytes to the
- * correct `scan()` engine path. OOXML (a ZIP) is disambiguated by peeking for a
- * `ppt/` or `word/` member path; an unclassifiable ZIP falls back to `.txt`.
+ * correct `scan()` engine path. Unrecognised bytes get a NEUTRAL `.bin` name:
+ * naming them `.txt` used to send image/video bytes down the text path, where
+ * random 3-byte sequences decode to zero-width codepoints and produced a false
+ * `infected` verdict. `.bin` has no extension mapping, so `scan()` routes it by
+ * content and the binary guard rejects it as `unscannable`.
  */
 export function sniffUploadName(bytes: Uint8Array): string {
-  if (startsWith(bytes, PDF_MAGIC)) return 'upload.pdf';
-  if (startsWith(bytes, ZIP_MAGIC)) {
-    if (containsAscii(bytes, 'ppt/')) return 'upload.pptx';
-    if (containsAscii(bytes, 'word/')) return 'upload.docx';
-    return 'upload.txt';
-  }
-  return 'upload.txt';
+  const type = sniffFileType(bytes);
+  return type === null ? 'upload.bin' : `upload.${type}`;
+}
+
+// Extensions that POSITIVELY identify a non-document upload. A student's photo,
+// screenshot, screen recording or voice note is not an assignment file and has
+// no honeypot surface — scanning it wastes a worker round-trip and, before the
+// engine's binary guard, produced the zero-width false positive that made almost
+// every image upload alarm. Deliberately a DENYLIST, not an allowlist: an
+// unknown or absent extension must still reach the engine, which routes by
+// content, so document detection can never be weakened by this filter.
+const NON_DOCUMENT_EXT =
+  /\.(png|jpe?g|gif|webp|avif|heic|heif|bmp|tiff?|svg|ico|psd|mp4|m4v|mov|avi|mkv|webm|wmv|flv|mp3|wav|m4a|aac|ogg|oga|opus|flac|zip|rar|7z|gz|bz2|xz|tar|tgz|exe|dll|dmg|iso|msi|apk|woff2?|ttf|otf|eot)$/i;
+
+/** Should the gate hand this filename to the engine at all? */
+export function isScannableUpload(name: string): boolean {
+  return !NON_DOCUMENT_EXT.test(name);
 }
