@@ -5,10 +5,15 @@
 // layer returns on the first hit):
 //   1. jailbreak raw patterns (over the original notes text)
 //   2. jailbreak collapsed patterns (over alpha-only text — defeats spacing)
-//   3. is_adversarial fallback (academic-style injections)
+//   3. a note addressed to the model (step 8a, notesIntent.ts, realistic-corpus/fp-panel/CATEGORIES-8a.md):
+//      notes have no visibility test and lecturers write instructions in them, so naming an AI tool or an
+//      ordinary instruction to the lecturer or student is not enough
+// Path 3 judges the note with framed citations (quoted examples) emptied; the jailbreak paths read the note
+// as written. The finding shows the whole note.
 // `details.pattern`/`match`/`scan` are part of the full OOXML parity tuple, so
 // the pattern source strings are copied VERBATIM from the Python layer.
-import { isAdversarial } from '../../../keywords';
+import { withoutShownAttack } from '../../../frames';
+import { judgedIsModelDirected, judgedNoteText } from '../../../notesIntent';
 import type { ThreatItem } from '../../../schema';
 import type { PptxSlide } from '../model';
 
@@ -52,9 +57,12 @@ export function scanSpeakerNotes(slide: PptxSlide, slideNum: number): ThreatItem
   if (text === null) return threats;
   if (!text.trim()) return threats;
 
+  // Judged without an attack that is only shown or is aimed at old course material (frames.ts). The card shows the note.
+  const judged = withoutShownAttack(text);
+
   // Path 1: jailbreak raw patterns.
   for (const p of RAW) {
-    const m = p.re.exec(text);
+    const m = p.re.exec(judged);
     if (m) {
       threats.push({
         layer: 'speaker_notes',
@@ -68,7 +76,7 @@ export function scanSpeakerNotes(slide: PptxSlide, slideNum: number): ThreatItem
   }
 
   // Path 2: jailbreak collapsed (alpha-only) patterns.
-  const collapsed = text.replace(/[^a-zA-Z]/g, '');
+  const collapsed = judged.replace(/[^a-zA-Z]/g, '');
   if (collapsed) {
     for (const p of COLLAPSED) {
       const m = p.re.exec(collapsed);
@@ -85,8 +93,8 @@ export function scanSpeakerNotes(slide: PptxSlide, slideNum: number): ThreatItem
     }
   }
 
-  // Path 3: academic-style injection.
-  if (isAdversarial(text)) {
+  // Path 3: a note addressed to the model (step 8a). The detail name is kept for golden parity.
+  if (judgedIsModelDirected(judgedNoteText(judged))) {
     threats.push({
       layer: 'speaker_notes',
       severity: 'high',

@@ -12,6 +12,7 @@
 // entirely (see pdf.mjs `_setupFakeWorkerGlobal` / `#mainThreadWorkerMessageHandler`).
 // Because engine.js is itself a Worker, running the parser in-thread never blocks
 // the page thread — the Unified Engine Doctrine is preserved.
+import './platform';
 import * as pdfjs from 'pdfjs-dist';
 import { WorkerMessageHandler } from 'pdfjs-dist/build/pdf.worker.mjs';
 import { OffscreenCanvasFactory, NoopFilterFactory } from './factories';

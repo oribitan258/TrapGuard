@@ -1,6 +1,7 @@
 // Message contract for the bridge ⇄ engine-Worker channel.
 import type { Verdict } from './verdict';
 import type { Report } from './schema';
+import type { Found } from './progress';
 
 export interface PingMessage {
   type: 'ping';
@@ -31,11 +32,17 @@ export interface ReportMessage {
   report: Report;
 }
 
+/** Worker → Bridge: findings of a scan that is still running (progress.ts). */
+export interface FoundMessage extends Found {
+  type: 'found';
+  id: string;
+}
+
 /** Messages the bridge sends INTO the worker. */
 export type WorkerInbound = PingMessage | ScanMessage;
 
 /** Messages the worker sends OUT to the bridge. */
-export type WorkerOutbound = PongMessage | ReportMessage;
+export type WorkerOutbound = PongMessage | FoundMessage | ReportMessage;
 
 // ── Background-fallback channel (strict-CSP hosts) ───────────────────────────
 // The in-page engine Worker is spawned from a blob: URL, which a host page's
@@ -47,31 +54,5 @@ export type WorkerOutbound = PongMessage | ReportMessage;
 // worker instead, which runs the very same `scan()` engine off the page thread.
 // Unified-engine doctrine holds: one engine, two possible host realms.
 //
-// runtime messaging is JSON-only (no File/Blob/ArrayBuffer survives), so the
-// bytes travel as base64.
-
-/** Bridge → background: scan these bytes (base64) on the extension side. */
-export interface RemoteScanMessage {
-  tg: 'remote-scan';
-  id: string;
-  name: string;
-  type: string;
-  b64: string;
-}
-
-/** Background → bridge: the same {verdict, report} the Worker would have sent. */
-export interface RemoteScanResult {
-  verdict: Verdict;
-  report: Report;
-}
-
-export function isRemoteScanMessage(m: unknown): m is RemoteScanMessage {
-  if (m === null || typeof m !== 'object') return false;
-  const r = m as Record<string, unknown>;
-  return (
-    r.tg === 'remote-scan' &&
-    typeof r.id === 'string' &&
-    typeof r.name === 'string' &&
-    typeof r.b64 === 'string'
-  );
-}
+// runtime messaging is JSON-only and caps one message at 64 MiB, so the bytes
+// travel as base64 chunks over a Port — see src/remoteTransfer.ts.

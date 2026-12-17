@@ -7,8 +7,8 @@ import { isScannableUpload } from '../../src/sniff';
 //
 // Doctrine (CLAUDE.md): "Flagging visible text is a false positive and a product
 // failure"; a finding requires a structural concealment anomaly AND an
-// adversarial keyword, with `zero_width` the sole exception — which is exactly
-// why zero_width must only ever be shown real TEXT. Zero-width codepoints that
+// adversarial keyword (since Session 23 with no exception) — and zero_width must
+// still only ever be shown real TEXT. Zero-width codepoints that
 // exist only because compressed binary was decoded as UTF-8 are an artefact of
 // the decoder, not a professor's hidden instruction.
 //

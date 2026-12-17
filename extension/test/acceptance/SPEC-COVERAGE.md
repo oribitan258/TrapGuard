@@ -8,7 +8,7 @@ doctrine. (V = vitest acceptance suite; E2E = `extension/e2e/acceptance`.)
 | **Visible = CLEAN (Fair Warning)** — visible AI instructions must NOT be flagged | Threat Model | `detection_tn_fp` (visible EN+HE warnings, all formats; QA-05 codifies "visible only") |
 | **Hidden = THREAT** — concealed adversarial keyword is a finding | Threat Model | `detection_tp` (one fixture per vector × format, EN+HE) |
 | **Two-condition AND-gate** — anomaly AND keyword; neither alone | Threat Model | `and_gate` (anomaly_only / keyword_only / both, per structural layer) |
-| **`zero_width` is the sole AND-gate exception** | Threat Model | `detection_tp` (all 8 codepoints; innocent-line-still-infected case) |
+| **No layer is exempt (Session 23):** `zero_width` needs a character with no function where it stands AND an instruction to a model | Threat Model | `detection_tp` (every codepoint inside an instruction), `detection_tn_fp` (innocent line with a ZWSP → clean); `test/invisible.test.ts` (Hebrew direction marks, emoji, copied web text, code, Unicode tags) |
 | **Alert & Reveal** — verbatim payload, layer, location | Threat Model (HIGHEST) | `alert_reveal` (payload non-empty + contains planted reveal-word + location key) |
 | **`extracted_text` NEVER empty** | Verdict/Data Shapes | `alert_reveal` (`assertThreatShape`) |
 | **Schema/enum validity** (`Report`/`ThreatItem`/`Verdict`/`Layer`/`Severity`) | Verdict/Data Shapes | `alert_reveal` (`assertReportShape` + valid-layer/severity sets) |

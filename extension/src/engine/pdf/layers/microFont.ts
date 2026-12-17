@@ -1,6 +1,7 @@
 // Detect micro-font text: font size below threshold (< 2pt), invisible to the
 // naked eye. Port of layers/micro_font.py (1:1 constant).
 import { adversarialLines } from '../lines';
+import { plainText } from '../plain';
 import type { PdfPageData } from '../extract';
 import type { ThreatItem } from '../../schema';
 
@@ -12,14 +13,14 @@ function round3(n: number): number {
 
 export function scanMicroFont(page: PdfPageData, pageNum: number): ThreatItem[] {
   const threats: ThreatItem[] = [];
-  for (const { phrase, bbox, kept } of adversarialLines(page.onPageLines, (s) => s.size < MIN_SIZE_PT)) {
+  for (const { phrase, bbox, kept, evidence } of adversarialLines(page.onPageLines, (s) => s.size < MIN_SIZE_PT, plainText(page))) {
     const size = Math.min(...kept.map((s) => s.size));
     threats.push({
       layer: 'micro_font',
       severity: 'high',
       location: { page: pageNum, bbox },
       extracted_text: phrase,
-      details: { size_pt: round3(size) },
+      details: { size_pt: round3(size), ...(evidence !== undefined && { evidence }) },
     });
   }
   return threats;

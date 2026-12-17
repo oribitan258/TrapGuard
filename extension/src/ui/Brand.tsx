@@ -100,7 +100,7 @@ export function PrivacyShield({ size = 20 }: { size?: number }) {
       height={size}
       fill="none"
       aria-hidden="true"
-      className="shrink-0 text-emerald"
+      className="shrink-0 text-emerald-ink"
     >
       <path
         d="M12 2.5 L20 5 V11 C20 16 16.5 19.5 12 21.5 C7.5 19.5 4 16 4 11 V5 Z"

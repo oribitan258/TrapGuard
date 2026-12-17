@@ -29,7 +29,7 @@ function SiteRow({
         <div className="text-sm font-medium">{site.label}</div>
         {on &&
           (verified ? (
-            <div className="mt-0.5 text-xs text-emerald">✓ הגנה אומתה</div>
+            <div className="mt-0.5 text-xs text-emerald-ink">✓ הגנה אומתה</div>
           ) : (
             <div className="mt-0.5 text-xs text-text-secondary">טרם אומת — העלה קובץ כדי לאמת</div>
           ))}
@@ -40,7 +40,7 @@ function SiteRow({
             type="button"
             onClick={onRemove}
             aria-label={`הסר ${site.label}`}
-            className="text-text-secondary transition-colors hover:text-error"
+            className="text-text-secondary transition-colors hover:text-error-ink"
           >
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <path d="M3 4h10M6.5 4V3h3v1M5 4l.5 8h5L11 4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
@@ -210,7 +210,7 @@ export function SitesSection() {
             {checking ? 'בודק…' : 'הוסף'}
           </button>
         </div>
-        {err && <p className="mt-2 text-xs text-error">{err}</p>}
+        {err && <p className="mt-2 text-xs text-error-ink">{err}</p>}
       </div>
 
       <p className="mt-4 text-xs leading-relaxed text-text-secondary">

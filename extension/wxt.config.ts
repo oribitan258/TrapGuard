@@ -34,6 +34,9 @@ export default defineConfig({
     // is why the built manifest shipped open_in_tab:false through Phase 6).
     // 'storage' backs the settings + scan history; 'scripting' backs the dynamic
     // registration of the gate/bridge on user-added AI sites (Phase 6).
+    // Oldest Chrome the engine runs in: pdf.js calls Promise.withResolvers (Chrome 119) on the way of every PDF.
+    // Below it every PDF would go out as "not checked"; users there keep the previous version. Owner, 2026-12-17.
+    minimum_chrome_version: '119',
     permissions: ['storage', 'scripting'],
     // Defense-in-depth (Final-Exam hardening H-5): pin the extension-page CSP
     // explicitly instead of relying on the MV3 default. 'self' only — the

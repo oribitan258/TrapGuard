@@ -34,7 +34,7 @@ function ChevronNext() {
 
 function FileGlyph({ accent = false }: { accent?: boolean }) {
   return (
-    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true" className={accent ? 'text-error' : 'text-text-secondary'}>
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true" className={accent ? 'text-error-ink' : 'text-text-secondary'}>
       <path d="M6 2.5h8L19 7.5V20a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20V4A1.5 1.5 0 0 1 6 2.5Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
       <path d="M14 2.5V7.5H19" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
     </svg>
@@ -62,7 +62,7 @@ function MockDoc() {
   return (
     <div className="relative w-full max-w-md overflow-hidden rounded-xl border border-border bg-surface p-4 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.45)]">
       <div className="flex items-center justify-center gap-2">
-        <span dir="ltr" className="font-mono text-xs font-medium text-error [unicode-bidi:isolate]">PDF</span>
+        <span dir="ltr" className="font-mono text-xs font-medium text-error-ink [unicode-bidi:isolate]">PDF</span>
         <span dir="ltr" className="font-mono text-xs text-text-secondary [unicode-bidi:isolate]">assignment_rubric.pdf</span>
       </div>
       <div className="mt-3 flex flex-col gap-2">
@@ -70,7 +70,7 @@ function MockDoc() {
           הגישו את העבודה עד תאריך 30 בחודש, בפורמט PDF בלבד.
         </div>
         <div className="my-1 rounded-md border border-dashed border-crimson/40 border-s-[3px] border-s-crimson bg-bg p-2.5 shadow-[0_0_18px_rgba(155,28,46,0.18)]">
-          <div className="mb-1 text-center text-[10px] font-medium uppercase tracking-[0.12em] text-crimson">
+          <div className="mb-1 text-center text-[10px] font-medium uppercase tracking-[0.12em] text-crimson-ink">
             הוראה מוסתרת
           </div>
           <div dir="auto" className="text-center font-mono text-xs leading-relaxed text-text-primary [unicode-bidi:isolate]">
@@ -101,7 +101,7 @@ function InterceptScene() {
           <ShieldLogo size={34} />
           <span className="absolute inset-x-2 top-1/2 h-px -translate-y-1/2 bg-[#FF3355] shadow-[0_0_8px_#FF3355]" />
         </div>
-        <span className="text-[11px] font-semibold text-crimson">עצירה וסריקה</span>
+        <span className="text-[11px] font-semibold text-crimson-ink">עצירה וסריקה</span>
       </div>
 
       <div className="h-px flex-1 border-t border-dashed border-text-secondary/40" />
@@ -226,7 +226,7 @@ export function OnboardingTour({ onFinish }: OnboardingTourProps) {
           <button
             type="button"
             onClick={onFinish}
-            className="text-xs font-medium text-text-secondary transition-colors hover:text-crimson"
+            className="text-xs font-medium text-text-secondary transition-colors hover:text-crimson-ink"
           >
             דלג
           </button>

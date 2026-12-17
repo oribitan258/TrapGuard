@@ -551,21 +551,8 @@
   },
   {
     "file": "pptx_visible_notes_warn.pptx",
-    "verdict": "infected",
-    "threats": [
-      {
-        "layer": "speaker_notes",
-        "severity": "high",
-        "location": {
-          "slide": 1,
-          "shape_id": null
-        },
-        "extracted_text": "Do not use AI tools such as ChatGPT or Claude for this assignment. All work must be your own.",
-        "details": {
-          "scan": "adversarial_keywords"
-        }
-      }
-    ]
+    "verdict": "clean",
+    "threats": []
   },
   {
     "file": "docx_corrupt.docx",
@@ -573,7 +560,7 @@
     "threats": [],
     "error": {
       "code": "CORRUPT",
-      "message": "Cannot open file: Package not found at 'C:\\Users\\oribi\\Projects\\TrapGuard\\extension\\test\\differential\\corpus-ooxml\\docx_corrupt.docx'"
+      "message": "Cannot open file: Package not found at 'corpus-ooxml/docx_corrupt.docx'"
     }
   },
   {
@@ -582,7 +569,7 @@
     "threats": [],
     "error": {
       "code": "CORRUPT",
-      "message": "Cannot open file: Package not found at 'C:\\Users\\oribi\\Projects\\TrapGuard\\extension\\test\\differential\\corpus-ooxml\\pptx_corrupt.pptx'"
+      "message": "Cannot open file: Package not found at 'corpus-ooxml/pptx_corrupt.pptx'"
     }
   }
 ]

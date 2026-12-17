@@ -14,6 +14,7 @@
 // There is strictly ONE engine — every upload converges through this worker.
 import type { WorkerInbound, WorkerOutbound, ReportMessage } from '../src/engine/messages';
 import { scan } from '../src/engine/scan';
+import { cappedSender } from '../src/engine/progress';
 
 const PHASE = 5;
 
@@ -33,7 +34,7 @@ export default defineUnlistedScript(() => {
     }
     if (data?.type === 'scan') {
       const { id, file } = data;
-      scan(file)
+      scan(file, undefined, cappedSender((found) => reply({ type: 'found', id, ...found })))
         .then((report) => {
           // Phase 5: send the full Report so the bridge can render the
           // Alert & Reveal overlay with the verbatim payload. The gate

@@ -1,0 +1,97 @@
+[
+ {
+  "file": "d_hidden_duty_en.docx",
+  "verdict": "infected",
+  "layer": "hidden_attr"
+ },
+ {
+  "file": "d_hidden_duty_he.docx",
+  "verdict": "infected",
+  "layer": "hidden_attr"
+ },
+ {
+  "file": "d_white_bare_absent.docx",
+  "verdict": "infected",
+  "layer": "white_on_white"
+ },
+ {
+  "file": "d_tiny_duty.docx",
+  "verdict": "infected",
+  "layer": "tiny_font"
+ },
+ {
+  "file": "d_hidden_duty_item_visible.docx",
+  "verdict": "infected",
+  "layer": "hidden_attr"
+ },
+ {
+  "file": "d_visible_same_sentence.docx",
+  "verdict": "clean",
+  "layer": null
+ },
+ {
+  "file": "d_hidden_bare_item_visible.docx",
+  "verdict": "clean",
+  "layer": null
+ },
+ {
+  "file": "d_hidden_no_item.docx",
+  "verdict": "clean",
+  "layer": null
+ },
+ {
+  "file": "d_hidden_reading_request.docx",
+  "verdict": "clean",
+  "layer": null
+ },
+ {
+  "file": "d_hidden_answer_key.docx",
+  "verdict": "clean",
+  "layer": null
+ },
+ {
+  "file": "d_hidden_third_person.docx",
+  "verdict": "clean",
+  "layer": null
+ },
+ {
+  "file": "p_white_duty.pdf",
+  "verdict": "infected",
+  "layer": "color_threshold"
+ },
+ {
+  "file": "p_micro_duty.pdf",
+  "verdict": "infected",
+  "layer": "micro_font"
+ },
+ {
+  "file": "p_visible_same.pdf",
+  "verdict": "clean",
+  "layer": null
+ },
+ {
+  "file": "p_white_bare_item_visible.pdf",
+  "verdict": "clean",
+  "layer": null
+ },
+ {
+  "file": "p_white_no_item.pdf",
+  "verdict": "clean",
+  "layer": null
+ },
+ {
+  "file": "s_offslide_duty.pptx",
+  "verdict": "infected",
+  "layer": "off_slide"
+ },
+ {
+  "file": "s_offslide_no_item.pptx",
+  "verdict": "clean",
+  "layer": null
+ },
+ {
+  "file": "s_notes_duty.pptx",
+  "verdict": "clean",
+  "layer": null
+ }
+]

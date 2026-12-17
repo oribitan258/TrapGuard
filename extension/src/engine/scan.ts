@@ -10,78 +10,48 @@
 // when the extension is meaningful, and from the CONTENT otherwise. It used to
 // be "extension, else text", which sent images down the text path where the
 // zero-width layer alarms on random bytes — see engine/binary.ts.
-import { scanZeroWidth } from './layers/zeroWidth';
+import { InvisibleTexts, scanZeroWidth, type Line } from './layers/zeroWidth';
+import { withHiddenFrom } from './review';
+import { startClock, type ScanClock } from './clock';
+import type { OnFound } from './progress';
 import { decodeUtf8StripBom, pythonSplitlines } from './text';
 import { isBinaryContent } from './binary';
 import { sniffFileType } from '../sniff';
 import { scanPdf } from './pdf/scanPdf';
 import { scanDocx } from './ooxml/docx/scanDocx';
 import { scanPptx } from './ooxml/pptx/scanPptx';
-import type { FileInfo, FileType, Report } from './schema';
+import { baseFileInfo, exceedsScanLimit, fileTypeFromName, oversizedReport } from './sizeLimit';
+import type { FileInfo, HiddenItem, Report } from './schema';
+import { internalErrorReport } from './ooxml/report';
 
-/**
- * Map a filename to its detection path, or null when the extension says nothing.
- * NOTE: null is NOT "treat as text" — that fallback is exactly what let an image
- * reach the zero-width layer. An unknown extension is routed by CONTENT below.
- */
-function fileTypeFromName(name: string): FileType | null {
-  const lower = name.toLowerCase();
-  if (lower.endsWith('.md')) return 'md';
-  if (lower.endsWith('.pdf')) return 'pdf';
-  if (lower.endsWith('.docx')) return 'docx';
-  if (lower.endsWith('.pptx')) return 'pptx';
-  if (lower.endsWith('.txt')) return 'txt';
-  return null;
-}
+// The size limit, its boundary condition and fileTypeFromName live in
+// ./sizeLimit, shared with the bridge's pre-read guard (one definition).
 
-// Hard cap on the file we will read into the Worker. Above this we refuse to
-// allocate the ArrayBuffer (pdf.js / JSZip would buffer the whole file) and
-// return a structured OVERSIZED error — the gate fails open, so the upload is
-// allowed unscanned rather than risking an OOM crash in the Worker. 50 MB
-// comfortably covers real assignment files (the largest honeypot fixtures are
-// a few MB) while bounding memory.
-const MAX_FILE_BYTES = 50 * 1024 * 1024;
 // Prefix read for the content sniff on an unrecognised extension. Magic numbers
 // sit at offset 0 and an OOXML package's `word/` / `ppt/` member names appear in
 // its first local file headers (KB in), so a bounded peek is enough — and it
 // keeps the format scanners' own full read the only full read.
 const SNIFF_BYTES = 1024 * 1024;
-// Hebrew, user-facing (CLAUDE.md language mandate). Internal enum stays English.
-const ERR_OVERSIZED = 'הקובץ גדול מדי לסריקה (מעל 50 מ"ב)';
 // Hebrew, user-facing: the upload is not a text document (image/video/archive
 // bytes), so there is nothing for the text layers to read. Non-blocking.
 const REASON_NOT_TEXT = 'הקובץ אינו מסמך טקסט — לא נסרק';
 
-/** Scan a File and return the full Report. The single engine entry point. */
-export async function scan(file: File): Promise<Report> {
+/**
+ * Scan a File and return the full Report. The single engine entry point. `clock`: given only by tests. `onFound` is
+ * told each finding as it is made (progress.ts); the report is the same with or without it.
+ */
+export async function scan(file: File, clock: ScanClock = startClock(), onFound?: OnFound): Promise<Report> {
   const named = fileTypeFromName(file.name);
-  const fileInfo: FileInfo = {
-    path: file.name,
-    // FileType is a closed 5-value enum shared with the Python schema; an
-    // unknown extension reports 'txt' unless the content sniff upgrades it.
-    // The VERDICT, not this field, decides what the user sees.
-    type: named ?? 'txt',
-    size_bytes: file.size,
-    pages: null,
-  };
+  const fileInfo: FileInfo = baseFileInfo(file.name, file.size);
 
   // Size guard FIRST — before any arrayBuffer() read — so an oversized file can
   // never OOM the Worker. file.size is metadata; reading it costs nothing.
-  if (file.size > MAX_FILE_BYTES) {
-    return {
-      ok: false,
-      file: fileInfo,
-      verdict: 'error',
-      threats: [],
-      sanitized: false,
-      error: { code: 'OVERSIZED', message: ERR_OVERSIZED },
-    };
-  }
+  if (exceedsScanLimit(file.size)) return oversizedReport(fileInfo);
 
   // Known document extension → the existing paths, unchanged.
-  if (named === 'pdf') return scanPdf(file, fileInfo);
-  if (named === 'docx') return scanDocx(file, fileInfo);
-  if (named === 'pptx') return scanPptx(file, fileInfo);
+  if (named === 'pdf') return scanPdf(file, fileInfo, clock, onFound);
+  if (named === 'docx') return scanDocx(file, fileInfo, onFound);
+  if (named === 'pptx') return scanPptx(file, fileInfo, onFound);
 
   // UNRECOGNISED extension (or none at all) → route by CONTENT. Strictly MORE
   // coverage than the old "everything unrecognised is text" fallback: an
@@ -98,9 +68,10 @@ export async function scan(file: File): Promise<Report> {
   if (named === null) {
     const head = new Uint8Array(await file.slice(0, SNIFF_BYTES).arrayBuffer());
     const sniffed = sniffFileType(head);
-    if (sniffed === 'pdf') return scanPdf(file, { ...fileInfo, type: 'pdf' });
-    if (sniffed === 'docx') return scanDocx(file, { ...fileInfo, type: 'docx' });
-    if (sniffed === 'pptx') return scanPptx(file, { ...fileInfo, type: 'pptx' });
+    const told: OnFound | undefined = onFound && sniffed ? (found) => onFound({ ...found, fileType: sniffed }) : onFound;
+    if (sniffed === 'pdf') return scanPdf(file, { ...fileInfo, type: 'pdf' }, clock, told);
+    if (sniffed === 'docx') return scanDocx(file, { ...fileInfo, type: 'docx' }, told);
+    if (sniffed === 'pptx') return scanPptx(file, { ...fileInfo, type: 'pptx' }, told);
   }
 
   // txt/md, or unrecognised bytes that are not a document container — the text
@@ -108,11 +79,52 @@ export async function scan(file: File): Promise<Report> {
   // buffer the WHOLE file: the format scanners above read it themselves, so
   // sniffing a prefix keeps peak memory at one copy, not two.
   const bytes = new Uint8Array(await file.arrayBuffer());
-  return scanTextContent(bytes, fileInfo);
+  return scanTextContent(bytes, fileInfo, onFound);
+}
+
+function sumForEach(a: number[]): number {
+  let sum = 0;
+  a.forEach((x) => (sum += x));
+  return sum;
+}
+
+function pushed(): number {
+  const b = [1, 2, 3];
+  b.push(4);
+  return b.length;
+}
+
+/** Array methods the phrase rules lean on still behave as specified. */
+function arrayMethodsWork(): boolean {
+  const a = [1, 2, 3];
+  try {
+    return (
+      a.some((x) => x === 3) &&
+      !a.some((x) => x === 4) &&
+      a.every((x) => x > 0) &&
+      !a.every((x) => x > 1) &&
+      a.includes(2) &&
+      !a.includes(4) &&
+      a.indexOf(3) === 2 &&
+      a.map((x) => x * 2).join() === '2,4,6' &&
+      a.filter((x) => x !== 2).join() === '1,3' &&
+      a.find((x) => x > 1) === 2 &&
+      a.slice(1).join() === '2,3' &&
+      [...a].length === 3 &&
+      Array.from(new Set(a)).length === 3 &&
+      [3, 1, 2].sort((x, y) => x - y).join() === '1,2,3' &&
+      a.reduce((x, y) => x + y, 0) === 6 &&
+      sumForEach(a) === 6 &&
+      a.concat([4]).length === 4 &&
+      pushed() === 4
+    );
+  } catch {
+    return false;
+  }
 }
 
 /** TXT/MD scan — mirrors txt_worker._scan (zero_width is the sole TXT layer). */
-function scanTextContent(bytes: Uint8Array, fileInfo: FileInfo): Report {
+function scanTextContent(bytes: Uint8Array, fileInfo: FileInfo, onFound?: OnFound): Report {
   const content = decodeUtf8StripBom(bytes);
   // Binary content has no readable text to conceal anything IN, and decoding it
   // as UTF-8 manufactures zero-width codepoints out of random bytes — the false
@@ -129,9 +141,28 @@ function scanTextContent(bytes: Uint8Array, fileInfo: FileInfo): Report {
       reason: REASON_NOT_TEXT,
     };
   }
+  // The text rules (Session 23) read sentences with the shared phrase rules, which use Array methods. In a realm
+  // whose Array.prototype was sabotaged they could judge an instruction innocent: refuse to answer rather than
+  // give a silent clean (red team 2a; production runs in a Worker realm the page cannot reach).
+  if (!arrayMethodsWork()) return internalErrorReport(fileInfo);
   const lines = pythonSplitlines(content);
-  const threats = scanZeroWidth(lines);
-  return {
+  // Both levels are read line by line, and each finding is sent as it is made: a file that runs into the deadline, or
+  // fails further on, must not take with it what was already found. A yellow failure must not cost the red findings.
+  const invisible = new InvisibleTexts();
+  let unread = false;
+  const readYellow = (i: number, raw: string, line: Line | null): void => {
+    if (unread) return;
+    try {
+      const hidden = invisible.read(i, raw, line);
+      if (hidden.length > 0) onFound?.({ threats: [], hidden });
+    } catch {
+      unread = true;
+    }
+  };
+  const threats = scanZeroWidth(lines, readYellow, (made) => {
+    if (made.length > 0) onFound?.({ threats: made, hidden: [] });
+  });
+  const report: Report = {
     ok: true,
     file: fileInfo,
     verdict: threats.length > 0 ? 'infected' : 'clean',
@@ -139,4 +170,9 @@ function scanTextContent(bytes: Uint8Array, fileInfo: FileInfo): Report {
     sanitized: false,
     error: null,
   };
+  const hidden = (): HiddenItem[] => {
+    if (unread) throw new Error('the invisible texts were not read to the end');
+    return invisible.all();
+  };
+  return withHiddenFrom(report, hidden) ?? internalErrorReport(fileInfo);
 }

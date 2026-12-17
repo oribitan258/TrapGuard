@@ -1,39 +1,27 @@
-// Detect white / near-white text on white background in DOCX runs.
-// Port of engine/trapguard_engine/layers/white_on_white.py.
+// Text whose colour does not stand out from what is behind it (layer id kept: white_on_white).
+// Port of layers/white_on_white.py.
 //
-// Reads `w:rPr/w:color/@w:val` directly (like the Python layer), computes the
-// Euclidean ΔE from white, and gates ΔE<25 AND is_adversarial. ΔE<10 → high.
-import { isAdversarial } from '../../../keywords';
-import type { Severity, ThreatItem } from '../../../schema';
+// Candidate: the run's colour (`w:color`, its theme colour when set), in ANY colour (session 19: before, only
+// colours within ΔE 25 of white were candidates, so navy text on a navy panel was never judged).
+// Step 5: the run is concealed only when it is within ΔE 25 of its real background (shading, highlight, text-box
+// fill, page colour; white when none), the same rule as the PDF background check. White text on a dark table header
+// is visible, and so is dark text where the background is unknown (judged against white). ΔE<10 → high.
+import type { Severity } from '../../../schema';
 import { pyRound } from '../../round';
-import type { DocxParagraph } from '../model';
+import { WHITE, distance, rgbInts } from '../color';
+import type { DocxRun } from '../model';
 
 const WHITE_THRESHOLD = 25.0;
 
-export function scanWhiteOnWhite(para: DocxParagraph, paraIdx: number): ThreatItem[] {
-  const threats: ThreatItem[] = [];
-  para.runs.forEach((run, runIdx) => {
-    const val = run.colorVal;
-    if (!val || val === 'auto' || val.length !== 6) return;
-    // Python `int(val[0:2], 16)` rejects ANY non-hex char (raises → skip);
-    // JS parseInt partial-parses ("a!"→10), so require pure hex first.
-    if (!/^[0-9a-fA-F]{6}$/.test(val)) return;
-    const r = parseInt(val.slice(0, 2), 16);
-    const g = parseInt(val.slice(2, 4), 16);
-    const b = parseInt(val.slice(4, 6), 16);
-    const delta = Math.sqrt((255 - r) ** 2 + (255 - g) ** 2 + (255 - b) ** 2);
-    if (delta < WHITE_THRESHOLD) {
-      const text = run.text.trim();
-      if (!isAdversarial(text)) return;
-      const severity: Severity = delta < 10.0 ? 'high' : 'medium';
-      threats.push({
-        layer: 'white_on_white',
-        severity,
-        location: { paragraph: paraIdx + 1, run: runIdx + 1 },
-        extracted_text: text,
-        details: { rgb: [r, g, b], euclidean: pyRound(delta, 2) },
-      });
-    }
-  });
-  return threats;
+export function whiteOnWhiteDetails(run: DocxRun): { severity: Severity; details: Record<string, unknown> } | null {
+  // The painted colour: a theme colour (w:themeColor) when it resolves, else w:val
+  // (non-hex, "auto" or short values → no candidate, as before step 5).
+  const rgb = run.colorRgb;
+  if (rgb === null) return null;
+  const delta = distance(rgb, run.bg ?? WHITE);
+  if (delta >= WHITE_THRESHOLD) return null; // stands out from its background: visible
+  const details: Record<string, unknown> = { rgb: rgbInts(rgb), euclidean: pyRound(delta, 2) };
+  // Only a background that was read: not a gradient seen through (join.ts asks for it).
+  if (run.bg !== null && run.bgClear !== 'gradient') details['bg_rgb'] = rgbInts(run.bg);
+  return { severity: delta < 10.0 ? 'high' : 'medium', details };
 }

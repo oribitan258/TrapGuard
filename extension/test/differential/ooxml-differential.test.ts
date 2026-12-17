@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { scan } from '../../src/engine/scan';
 import type { ThreatItem } from '../../src/engine/schema';
+import { redVerdict } from '../helpers/levels';
 
 // DOCX/PPTX differential parity (Phase 4 gate). The frozen corpus-ooxml/ bytes +
 // golden-ooxml.json are produced by oracle/generate_ooxml_corpus.py running the
@@ -69,7 +70,7 @@ describe('OOXML differential parity vs Python oracle', () => {
 
     const report = await scan(file);
 
-    expect(report.verdict, `verdict for ${entry.file}`).toBe(entry.verdict);
+    expect(redVerdict(report), `verdict for ${entry.file}`).toBe(entry.verdict);
 
     if (entry.verdict === 'error') {
       expect(report.error?.code, `error code for ${entry.file}`).toBe(entry.error?.code);

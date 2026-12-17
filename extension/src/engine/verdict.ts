@@ -3,7 +3,10 @@
 // engine in Phase 2. Kept in its own module so the gate (MAIN world), the bridge
 // (isolated world) and the engine Worker can all import it without pulling in DOM
 // or worker-only code.
-export type Verdict = 'clean' | 'infected' | 'unscannable' | 'error';
+//
+// 'review' (Session 28, the yellow level): text that is really hidden was found, and nothing shows that it steers a
+// model. The engine reports it; holding the upload for the user's choice is the bridge's job, never the gate's.
+export type Verdict = 'clean' | 'infected' | 'review' | 'unscannable' | 'error';
 
 // The gate blocks an upload ONLY on an explicit 'infected'. EVERYTHING else —
 // 'clean', 'unscannable', 'error', plus handshake/scan timeouts — fails OPEN

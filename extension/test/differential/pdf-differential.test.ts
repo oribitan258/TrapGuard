@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { scan } from '../../src/engine/scan';
 import type { ThreatItem } from '../../src/engine/schema';
+import { redVerdict } from '../helpers/levels';
 
 // PDF differential parity (Phase 3 gate). The frozen corpus-pdf/ bytes +
 // golden-pdf.json are produced by oracle/generate_pdf_corpus.py running the REAL
@@ -46,7 +47,7 @@ describe('PDF differential parity vs Python oracle', () => {
 
     const report = await scan(file);
 
-    expect(report.verdict).toBe(entry.verdict);
+    expect(redVerdict(report)).toBe(entry.verdict);
 
     if (entry.verdict === 'error') {
       expect(report.error?.code).toBe(entry.error?.code);

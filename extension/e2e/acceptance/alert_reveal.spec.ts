@@ -14,7 +14,7 @@ test('chatgpt: overlay reveals payload + Hebrew layer + location, then blocks', 
   const { page, uploadHits } = await prepareSite(context, 'chatgpt');
 
   await page.setInputFiles('#file', MICRO_PDF);
-  void page.click('#send');
+  await page.click('#send');
 
   const overlay = page.locator('[data-testid="tg-overlay"]');
   await expect(overlay).toBeVisible({ timeout: 15_000 });
@@ -42,7 +42,7 @@ test('chatgpt: user can ALLOW anyway and the upload proceeds', async ({ context 
   const { page, uploadHits } = await prepareSite(context, 'chatgpt');
 
   await page.setInputFiles('#file', MICRO_PDF);
-  void page.click('#send');
+  await page.click('#send');
 
   const allowBtn = page.locator('[data-testid="tg-allow-btn"]');
   await expect(allowBtn).toBeVisible({ timeout: 15_000 });

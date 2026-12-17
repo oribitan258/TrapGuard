@@ -23,6 +23,9 @@ export type Layer =
   | 'off_slide'
   | 'zero_width';
 
+/** How a text of the yellow level is hidden. 'unshown': in the file but not painted (invisible, transparent, clipped). */
+export type HiddenLayer = Exclude<Layer, 'regex_keyword' | 'speaker_notes'> | 'unshown';
+
 export type Severity = 'low' | 'medium' | 'high';
 
 export type FileType = 'pdf' | 'docx' | 'pptx' | 'txt' | 'md';
@@ -58,6 +61,24 @@ export interface ThreatItem {
   details?: Record<string, unknown>;
 }
 
+/** One place where a hidden text stands. */
+export interface HiddenPlace {
+  location: Record<string, unknown>;
+  /** Verbatim hidden text. Never empty. */
+  extracted_text: string;
+}
+
+/**
+ * The yellow level (Session 28): text that is really hidden, with no proof of intent. TS only: the Python engine
+ * mirrors the red level (`threats`) alone (owner decision, 2026-12-15).
+ */
+export interface HiddenItem extends HiddenPlace {
+  layer: HiddenLayer;
+  details?: Record<string, unknown>;
+  /** The same text in other places (a footer on every page; only its digits may differ), each verbatim. */
+  repeats?: HiddenPlace[];
+}
+
 export interface ErrorResult {
   code: ErrorCode;
   message: string;
@@ -74,6 +95,12 @@ export interface Report {
   threats: ThreatItem[];
   sanitized: boolean;
   error: ErrorResult | null;
+  /** The yellow level; absent when there is none. Independent of `threats`: a file can hold both. */
+  hidden?: HiddenItem[];
+  /** Set when `hidden` was cut to its cap: how many items were found. */
+  hidden_total?: number;
+  /** Part of the file could not be checked (a failed page, no time left); what was found before that stands. */
+  partial?: boolean;
   /** Human-readable explanation for non-clean/non-infected verdicts. */
   reason?: string | null;
 }

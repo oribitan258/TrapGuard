@@ -4,12 +4,16 @@
 // There are NO detection-layer toggles — every layer is always on (threat-model
 // doctrine, not user-configurable). File types are shown read-only so the user
 // KNOWS what is scanned (disabling a type would mean silent missed detections).
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Logotype, PrivacyShield, Toggle } from '../../src/ui/Brand';
 import { useTheme } from '../../src/theme';
 import { OnboardingTour } from '../../src/ui/OnboardingTour';
 import { SitesSection } from './SitesSection';
+import { PrivacySection } from './PrivacySection';
+import { ConsentScreen } from '../../src/ui/ConsentScreen';
+import { useConsent } from '../../src/consent';
 import { HistoryView } from './HistoryView';
+import { PRIVACY_STATEMENT } from '../../src/overlay/localize';
 
 // Single source of truth: the manifest version (from package.json via WXT).
 // A hardcoded constant here drifted from the shipped manifest (Final-Exam F-2).
@@ -62,7 +66,7 @@ function ThemeControl() {
         בחרו את מראה התוסף - בהיר או כהה.
       </p>
       <div className="mt-3 flex items-center gap-2.5">
-        <SunIcon className={isDark ? 'text-text-tertiary' : 'text-amber'} />
+        <SunIcon className={isDark ? 'text-text-tertiary' : 'text-amber-ink'} />
         <Toggle
           on={isDark}
           onChange={() => setTheme(isDark ? 'light' : 'dark')}
@@ -81,6 +85,15 @@ export function App() {
   const [tab, setTab] = useState<Tab>('settings');
   // The guide replays INLINE (not in a new tab) and returns here when it ends.
   const [showTour, setShowTour] = useState(false);
+  // The consent screen takes over the page while the user has not decided, and stays up after "לא מסכים/ה" (so its
+  // explanation and the way back are seen) until the user agrees or leaves. `hydrated` keeps it from flashing at
+  // someone who already agreed while the first read is in flight.
+  const { state: consent, hydrated, decide } = useConsent();
+  const [consentOpen, setConsentOpen] = useState(false);
+  useEffect(() => {
+    if (hydrated && consent === 'undecided') setConsentOpen(true);
+  }, [hydrated, consent]);
+  const showConsent = hydrated && (consentOpen || consent === 'undecided');
 
   return (
     <div
@@ -98,7 +111,14 @@ export function App() {
           </span>
         </header>
 
-        {showTour ? (
+        {!hydrated ? null : showConsent ? (
+          <ConsentScreen
+            onDecide={(decision) => {
+              decide(decision);
+              if (decision === 'granted') setConsentOpen(false);
+            }}
+          />
+        ) : showTour ? (
           /* ── Guide, replayed in place ───────────────────────────
              "הצג מדריך מחדש" used to spawn a new tab; it now takes over this
              page and hands control back to settings when the tour ends. */
@@ -132,6 +152,9 @@ export function App() {
           <HistoryView />
         ) : (
           <>
+            {/* ── Consent status + withdraw ──────────────────────── */}
+            <PrivacySection onReview={() => setConsentOpen(true)} />
+
             {/* ── Theme ──────────────────────────────────────────── */}
             <ThemeControl />
 
@@ -164,9 +187,7 @@ export function App() {
             <section className="mb-6 rounded-xl border border-border bg-surface p-6">
               <h2 className="text-sm font-semibold">אודות</h2>
               <p className="mt-3 text-sm leading-relaxed text-text-secondary">
-                פותח על ידי{' '}
-                <span dir="ltr" className="[unicode-bidi:isolate]">Ori Bitan &amp; Efrat Bouskila</span>
-                {' '}· כל הזכויות שמורות © 2025-2026
+                פותח על ידי אורי ביתן · כל הזכויות שמורות © 2025-2026
               </p>
               <div className="mt-4 flex items-center justify-between border-t border-border pt-4">
                 <span className="text-sm">דווח על בעיה</span>
@@ -190,7 +211,7 @@ export function App() {
             the popup so the popup stays compact) ───────────────────────────── */}
         <div className="mt-2 flex items-center justify-center gap-2 text-xs text-text-secondary">
           <PrivacyShield size={16} />
-          <span>100% מקומי · קבצים לעולם לא יוצאים מהדפדפן</span>
+          <span>{PRIVACY_STATEMENT}</span>
         </div>
 
         {/* ── Footer ───────────────────────────────────────────── */}

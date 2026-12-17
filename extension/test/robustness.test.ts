@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { scan } from '../src/engine/scan';
+import { MAX_FILE_BYTES, exceedsScanLimit } from '../src/engine/sizeLimit';
 
 // Phase 7 robustness: corrupt / encrypted / oversized inputs must each return a
 // structured `error` Report (verdict 'error', with an error code + Hebrew
@@ -12,6 +13,15 @@ function fileOf(bytes: Uint8Array, name: string): File {
   // (Uint8Array<ArrayBuffer>, not <ArrayBufferLike>).
   return new File([new Uint8Array(bytes)], name, { type: 'application/octet-stream' });
 }
+
+describe('robustness: the shared size limit (engine + bridge pre-read guard)', () => {
+  it('is 50 MB, and a file of EXACTLY the limit is not oversized', () => {
+    expect(MAX_FILE_BYTES).toBe(50 * 1024 * 1024);
+    expect(exceedsScanLimit(MAX_FILE_BYTES - 1)).toBe(false);
+    expect(exceedsScanLimit(MAX_FILE_BYTES)).toBe(false);
+    expect(exceedsScanLimit(MAX_FILE_BYTES + 1)).toBe(true);
+  });
+});
 
 describe('robustness: oversized files', () => {
   it('returns OVERSIZED without reading the bytes (no OOM)', async () => {

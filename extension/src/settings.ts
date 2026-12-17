@@ -6,9 +6,10 @@
 //      theme (see theme.ts), onboarding-seen flag.
 //  • chrome.storage.local — per-device / privacy-sensitive state:
 //      the global pause flag (PAUSE_KEY) and the scan history (see history.ts).
-//      History holds revealed payloads, so it MUST NOT sync across devices.
+//      History holds file names, so it MUST NOT sync across devices.
 import { useStorageValue } from './useStorageValue';
 import { CUSTOM_SITES_KEY, type SupportedSite } from './sites';
+import { CONSENT_KEY, parseConsent, type ConsentState } from './consent';
 
 /** chrome.storage.sync key for the per-host enable map (host → enabled). */
 export const SITES_ENABLED_KEY = 'tg.sites.enabled';
@@ -123,14 +124,16 @@ export function usePause(): { paused: boolean; setPaused: (v: boolean) => void }
 export async function readGateState(): Promise<{
   paused: boolean;
   enabled: SiteEnabledMap;
+  consent: ConsentState;
 }> {
   const [localRes, syncRes] = await Promise.all([
-    browser.storage.local.get(PAUSE_KEY),
+    browser.storage.local.get([PAUSE_KEY, CONSENT_KEY]),
     browser.storage.sync.get(SITES_ENABLED_KEY),
   ]);
   return {
     paused: localRes[PAUSE_KEY] === true,
     enabled: (syncRes[SITES_ENABLED_KEY] as SiteEnabledMap | undefined) ?? {},
+    consent: parseConsent(localRes[CONSENT_KEY]),
   };
 }
 
@@ -142,6 +145,19 @@ export function isInterceptionActive(
 ): boolean {
   if (paused) return false;
   return enabled[host] ?? true; // unknown host → on by default
+}
+
+/**
+ * Is the gate allowed to read and scan files on `host`? Consent comes first: without a current 'granted' nothing is
+ * read, whatever the site and pause settings say (undecided and declined are both OFF).
+ */
+export function isGateActive(
+  host: string,
+  paused: boolean,
+  enabled: SiteEnabledMap,
+  consent: ConsentState,
+): boolean {
+  return consent === 'granted' && isInterceptionActive(host, paused, enabled);
 }
 
 // ── Verified sites (the gate actually intercepted a file here) ─────────────────

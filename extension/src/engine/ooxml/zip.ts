@@ -46,6 +46,8 @@ export interface Package {
   text(path: string): Promise<string | null>;
   /** True if the entry exists. */
   has(path: string): boolean;
+  /** Every file entry name (no directories), in the archive's order. */
+  names(): string[];
 }
 
 export async function loadPackage(data: Uint8Array): Promise<Package> {
@@ -66,6 +68,9 @@ export async function loadPackage(data: Uint8Array): Promise<Package> {
     },
     has(path: string): boolean {
       return zip.file(path) !== null;
+    },
+    names(): string[] {
+      return Object.keys(zip.files).filter((n) => !(zip.files[n]?.dir ?? true));
     },
   };
 }

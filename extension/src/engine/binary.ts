@@ -3,7 +3,7 @@
 // WHY THIS EXISTS (v1.0.0 false-positive fix). `scan()` picks its detection path
 // from the file EXTENSION, and anything unrecognised used to fall through to the
 // TXT path. An image is therefore decoded as UTF-8 (`errors="replace"`) and fed
-// to `zero_width` — the ONE layer with no two-condition AND gate, so a single
+// to `zero_width` — then (before Session 23) the ONE layer with no AND gate, so a single
 // codepoint is enough for an `infected` verdict. Compressed image bytes are
 // effectively random and 17 of the detected codepoints are 3-byte UTF-8
 // sequences (E2 80 8B..8F, E2 80 AA..AE, E2 81 A0, E2 81 A6..A9, E2 A0 80,

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 // "almost every time I upload an image the warning comes up."
 //
 // scan() routed any unrecognised extension to the TXT path, where `zero_width`
-// (the sole layer with no AND gate) fires on a single codepoint. Compressed
+// (then the sole layer with no AND gate) fired on a single codepoint. Compressed
 // image bytes decoded as UTF-8 manufacture those codepoints out of noise, so the
 // overlay appeared and the upload was blocked. Doctrine: a false positive is a
 // product failure.

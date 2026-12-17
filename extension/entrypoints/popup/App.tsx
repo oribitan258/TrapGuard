@@ -14,6 +14,7 @@ import { useEffect } from 'react';
 import { ShieldLogo, Toggle, Wordmark } from '../../src/ui/Brand';
 import { usePause } from '../../src/settings';
 import { useTheme } from '../../src/theme';
+import { useConsent } from '../../src/consent';
 
 /** Settings cog — opens the full options page (Feather "settings" glyph). */
 function GearIcon() {
@@ -33,6 +34,8 @@ function GearIcon() {
 
 export function App() {
   const { paused, setPaused } = usePause();
+  const { state: consent, hydrated } = useConsent();
+  const noConsent = hydrated && consent !== 'granted';
   const { theme, ready } = useTheme();
 
   // Mirror the theme onto <body> too — <main>'s rounded corners clip to
@@ -66,12 +69,15 @@ export function App() {
           {browser.runtime.getManifest().version}
         </span>
         <div className="ms-auto flex items-center gap-1.5">
-          <span className={`flex items-center gap-1.5 text-xs font-medium ${paused ? 'text-amber' : 'text-emerald'}`}>
+          <span
+            data-testid="tg-popup-status"
+            className={`flex items-center gap-1.5 text-xs font-medium ${paused || noConsent ? 'text-amber-ink' : 'text-emerald-ink'}`}
+          >
             <span
-              aria-label={paused ? 'מושהה' : 'פעיל'}
-              className={`size-2 rounded-full ${paused ? 'bg-amber' : 'bg-emerald shadow-[0_0_6px_#30D158aa]'}`}
+              aria-hidden="true"
+              className={`size-2 rounded-full ${paused || noConsent ? 'bg-amber' : 'bg-emerald shadow-[0_0_6px_#30D158aa]'}`}
             />
-            {paused ? 'מושהה' : 'פעיל'}
+            {noConsent ? 'כבוי' : paused ? 'מושהה' : 'פעיל'}
           </span>
           <button
             type="button"
@@ -84,8 +90,29 @@ export function App() {
         </div>
       </header>
 
+      {/* ── No consent: TrapGuard reads nothing; one button to the consent screen ───────────── */}
+      {noConsent && (
+        <section
+          data-testid="tg-popup-no-consent"
+          className="mx-3.5 flex flex-col gap-2.5 rounded-2xl border border-amber bg-surface px-3.5 py-2.5"
+        >
+          <span className="text-sm font-medium">{consent === 'declined' ? 'כבוי: לא ניתנה הסכמה' : 'ממתין להסכמה'}</span>
+          <span className="text-xs leading-relaxed text-text-secondary">
+            בלי הסכמה TrapGuard לא בודק קבצים והעלאות לא נעצרות.
+          </span>
+          <button
+            type="button"
+            data-testid="tg-popup-consent-button"
+            onClick={() => void browser.runtime.openOptionsPage()}
+            className="h-8 rounded-lg border border-border text-xs font-medium transition-colors hover:border-text-secondary"
+          >
+            הצג ואשר
+          </button>
+        </section>
+      )}
+
       {/* ── Global pause (the one control) ─────────────────────── */}
-      <section className="mx-3.5 flex items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-3.5 py-2.5">
+      {!noConsent && <section className="mx-3.5 flex items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-3.5 py-2.5">
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="text-sm font-medium">הגנה פעילה</span>
           <span className="text-xs text-text-secondary">
@@ -93,7 +120,7 @@ export function App() {
           </span>
         </div>
         <Toggle on={!paused} onChange={() => setPaused(!paused)} label="הפעל/השהה הגנה" />
-      </section>
+      </section>}
     </main>
   );
 }

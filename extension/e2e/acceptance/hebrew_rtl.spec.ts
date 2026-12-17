@@ -20,8 +20,7 @@ const ALLOW = new Set(
     // Brand/domain qualifiers + URL handle shown in the supported-sites list and
     // the repo link (Guardrail 2: brand names, URLs, handles are allowlisted).
     'Legacy', 'oribitan', 'openai', 'chat',
-    // Author proper-names credited in the About section (owner prefers English).
-    'Ori', 'Bitan', 'Efrat', 'Bouskila',
+    // Author name is credited in Hebrew in the About section (no English allowlist needed).
   ].map((s) => s.toLowerCase()),
 );
 

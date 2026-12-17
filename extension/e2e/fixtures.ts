@@ -10,15 +10,30 @@ import { fileURLToPath } from 'node:url';
 import { CLAUDE_HTML, CHATGPT_HTML } from './host';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const EXTENSION_PATH = path.resolve(HERE, '../.output/chrome-mv3');
+// TG_EXTENSION_PATH: another build, to compare two of them (e2e/realistic/levels.spec.ts).
+const EXTENSION_PATH = path.resolve(process.env.TG_EXTENSION_PATH ?? path.join(HERE, '../.output/chrome-mv3'));
 
 // New-headless Chromium loads MV3 extensions; set TG_HEADED=1 to watch it run.
 const HEADED = process.env.TG_HEADED === '1';
 
 // Override the default `context` with a persistent one that has the unpacked
 // extension loaded — the only way Chromium will run MV3 content scripts.
-export const test = base.extend<{ context: BrowserContext }>({
-  context: async ({}, use) => {
+//
+// CONSENT (Session 33): TrapGuard reads no file until the user agrees, so every spec starts with the consent already
+// GRANTED (the record the consent screen writes, seeded before any page loads). A spec about the consent itself sets
+// `test.use({ consent: 'none' })` to start like a fresh install, or 'declined'. On a fresh install the background
+// opens the settings page once; it is closed here so it does not shift a spec's pages (TG_KEEP_OPTIONS=1 keeps it).
+export type ConsentSeed = 'granted' | 'declined' | 'none';
+export const CONSENT_KEY = 'tg.consent';
+export const consentRecord = (decision: 'granted' | 'declined'): { v: number; decision: string; ts: number } => ({
+  v: 1,
+  decision,
+  ts: Date.now(),
+});
+
+export const test = base.extend<{ context: BrowserContext; consent: ConsentSeed }>({
+  consent: ['granted', { option: true }],
+  context: async ({ consent }, use) => {
     const context = await chromium.launchPersistentContext('', {
       headless: false,
       // TG_HIDPI=1 renders at 2x for crisp review screenshots (see screens.spec.ts).
@@ -30,6 +45,28 @@ export const test = base.extend<{ context: BrowserContext }>({
         '--no-sandbox',
       ],
     });
+    if (consent !== 'none') {
+      await setExtensionStorage(context, 'local', { [CONSENT_KEY]: consentRecord(consent) });
+    }
+    if (consent !== 'none' && process.env.TG_KEEP_OPTIONS !== '1') {
+      // Only the page the install itself opens (it appears within a moment); a spec's own pages are never touched.
+      const isOptions = (page: Page): boolean => /^chrome-extension:\/\/[^/]+\/options\.html/.test(page.url());
+      let onPage: (page: Page) => Promise<void> = async () => undefined;
+      const opened = new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 800);
+        onPage = async (page: Page): Promise<void> => {
+          if (!isOptions(page)) await page.waitForEvent('load', { timeout: 500 }).catch(() => undefined);
+          if (isOptions(page)) {
+            clearTimeout(timer);
+            await page.close().catch(() => undefined);
+            resolve();
+          }
+        };
+        context.on('page', onPage);
+      });
+      await opened;
+      context.off('page', onPage);
+    }
     await use(context);
     await context.close();
   },

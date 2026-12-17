@@ -21,64 +21,145 @@
 </head>
 <body>
   <h1>TrapGuard — Privacy Policy</h1>
-  <p class="meta">Last updated: June 2026 &nbsp;·&nbsp;
+  <p class="meta">Last updated: December 2026 &nbsp;·&nbsp;
     <a href="https://github.com/oribitan258/TrapGuard">github.com/oribitan258/TrapGuard</a>
   </p>
 
   <h2>What TrapGuard does</h2>
   <p>
-    TrapGuard is a browser extension that detects hidden AI prompt-injection
-    instructions in academic files (PDF, DOCX, PPTX, TXT, MD) before they are
-    uploaded to AI assistants such as ChatGPT or Claude.
+    TrapGuard is a browser extension that looks for text hidden inside academic
+    files (PDF, DOCX, PPTX, TXT, MD), including hidden instructions meant for AI
+    assistants, before the file is uploaded to an AI site such as ChatGPT, Claude
+    or Gemini. That is its single purpose.
   </p>
 
-  <h2>Data collection — none</h2>
+  <h2>Your consent</h2>
   <p>
-    TrapGuard collects <strong>no personal data</strong> and transmits
-    <strong>nothing</strong> to any server. All file analysis happens locally
-    inside your browser. File bytes never leave your device.
+    TrapGuard asks for your consent once, on a screen that opens when the extension
+    is installed or updated. Until you agree, TrapGuard reads no file, scans nothing
+    and records nothing, and it does not stop any upload. If you do not agree, or
+    close the screen without answering, it stays off. You can withdraw your consent
+    at any time on the extension's settings page (section "Privacy and consent"),
+    and choose at that moment whether to delete the scan history too. Withdrawing
+    turns TrapGuard off at once; a scan that is running stops, and a suspected trap
+    that was already found is blocked, not released. If what TrapGuard reads or
+    keeps ever changes, you will be asked again.
   </p>
 
-  <h2>What stays on your device</h2>
+  <h2>Local file scanning</h2>
   <p>
-    Scan history is stored in your browser's local storage (via
-    <code>chrome.storage.local</code>). Each history entry contains only:
+    When you choose a file on a supported AI site, TrapGuard reads it in your
+    browser's memory and scans it there. There is no TrapGuard server, so your
+    files, their content and the scan results are never sent to TrapGuard or to
+    any other third party by the extension. The file itself is not saved: it is
+    held in memory only for the scan and released afterwards. The card that
+    appears when hidden text is found shows that text in full while you decide;
+    the text is not saved anywhere afterwards.
+  </p>
+  <p>What happens to the upload depends on the result:</p>
+  <ul>
+    <li><strong>Nothing hidden was found:</strong> the upload goes on at once, as it would without TrapGuard.</li>
+    <li><strong>The file could not be checked</strong> (for example it is encrypted, damaged, larger than 50 MB, or the 25-second scan limit passed): the upload goes on, with one notice that the file was not checked.</li>
+    <li><strong>Hidden text was found:</strong> TrapGuard holds the upload and shows a card. Nothing is sent until you press a button. If you choose to go on, the file goes to the AI site you chose, exactly as it would without TrapGuard; if you block it, it is not sent. A card left without a choice for 5 minutes blocks the upload. A red card (a suspected trap) also blocks by itself after 30 seconds while you are looking at the page, unless you open further findings.</li>
+  </ul>
+
+  <h2>What is stored on your device</h2>
+  <p>
+    Scan history is stored in your browser's local storage (<code>chrome.storage.local</code>).
+    Each entry contains only:
   </p>
   <ul>
     <li>The file name</li>
-    <li>The verdict (clean / infected / error)</li>
-    <li>The timestamp of the scan</li>
-    <li>The revealed hidden text (if a threat was found)</li>
+    <li>The result (clean / hidden text / suspected trap / not checked), with the reason if a scan failed</li>
+    <li>The time of the scan</li>
+    <li>If hidden text was found, of any kind: how it was hidden and where (page, slide, paragraph or line). <strong>The text itself is never stored</strong>, including the text of a suspected trap</li>
   </ul>
   <p>
-    This data never leaves your browser. It is ring-buffered to approximately
-    100 entries and can be cleared at any time from the extension's settings page.
+    Older versions (1.0.1) stored the first hidden instruction of a suspected trap.
+    When this version starts it removes that text from the existing history rows
+    and keeps the rest of each row.
+  </p>
+  <p>
+    Besides the history, the extension keeps on your device: the pause switch,
+    your consent answer and its date, and a list of the AI sites on which TrapGuard
+    has already intercepted a file (site name and time only, used for the "verified"
+    badge in the settings; deleted together with the history if you ask for that
+    when you withdraw consent). Chrome does not give extensions encrypted storage;
+    TrapGuard therefore keeps as little as possible: no file content, no hidden
+    text, no page addresses.
+  </p>
+  <p>
+    History never leaves your browser through TrapGuard and is not synced. It keeps
+    the latest 100 entries and can be cleared at any time from the extension's
+    settings page. Removing the extension deletes it.
+  </p>
+  <p>
+    Your settings (theme, which AI sites are on, and any sites you add) are kept
+    with <code>chrome.storage.sync</code>. If Chrome sync is turned on in your
+    browser, Google syncs them between your own devices, as it does for the
+    settings of any extension. They contain no file content and no scan results. The
+    consent answer is kept per device and is not synced: each browser asks for its own.
   </p>
 
-  <h2>No third-party services</h2>
+  <h2>Network and third parties</h2>
   <p>
-    TrapGuard makes zero external network requests. It uses no analytics,
-    tracking, crash reporting, or remote configuration. All fonts are
-    self-hosted inside the extension package.
+    TrapGuard has no server and uses no analytics, tracking, advertising, crash
+    reporting or remote configuration. It does not load code or fonts from the
+    internet. Extension pages (settings, popup) use fonts packaged with the
+    extension; the card shown on AI sites uses fonts already installed on your
+    computer.
+  </p>
+  <p>
+    The only network request the extension makes on its own: when you add a site
+    of your own in the settings, it checks once that the site's address exists by
+    sending an empty request to that site's home page. The request carries no file
+    content and no scan results. Like any web request, it is visible to that site
+    and your network provider (for example, your IP address).
+  </p>
+
+  <h2>How the data is used</h2>
+  <p>
+    The data described above is used only to provide the single purpose of
+    TrapGuard: showing you hidden text in a file before you upload it, and
+    keeping your own scan history and settings. It is not sold or transferred to
+    third parties, not used for advertising, for creditworthiness or for any
+    purpose unrelated to this function, and no person reads it. TrapGuard's use of
+    data complies with the Chrome Web Store User Data Policy, including the
+    Limited Use requirements.
   </p>
 
   <h2>Permissions</h2>
   <p>
-    The extension requests access to supported AI sites (chatgpt.com, claude.ai,
-    and others you optionally add) solely to intercept file uploads at the moment
-    of risk. It does not read page content, form data, or any information unrelated
-    to file upload interception.
+    The extension runs on the supported AI sites (chatgpt.com, chat.openai.com,
+    claude.ai, gemini.google.com, copilot.microsoft.com, perplexity.ai, grok.com
+    and chat.deepseek.com) and on sites you choose to add, only to check the files
+    those pages are about to upload. It does not read your messages or form data
+    that does not contain a file. Access to a site you add is requested from
+    you at that moment.
   </p>
 
-  <h2>Open source</h2>
+  <h2>Source code</h2>
   <p>
-    TrapGuard is open source. You can inspect the full source code at
+    The source code is available for review at
     <a href="https://github.com/oribitan258/TrapGuard">github.com/oribitan258/TrapGuard</a>.
+  </p>
+
+  <h2>Limits</h2>
+  <p>
+    TrapGuard looks for text hidden in a file by technical means. It cannot
+    promise to find every hidden instruction, and it does not judge text that
+    anyone can see. Hidden text that is harmless may also be reported.
+  </p>
+
+  <h2>Changes to this policy</h2>
+  <p>
+    If TrapGuard's handling of data changes, this page and the store listing will
+    be updated before the change reaches you.
   </p>
 
   <h2>Contact</h2>
   <p>
-    Questions or concerns:
+    TrapGuard is developed by Ori Bitan. Questions or concerns:
     <a href="mailto:oribitan258@gmail.com">oribitan258@gmail.com</a>
   </p>
 </body>

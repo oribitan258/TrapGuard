@@ -50,7 +50,8 @@ describe('Tier-1 AND-gate: every structural layer needs anomaly + keyword', () =
       expect(
         report.verdict,
         `${entry.id}: ${entry.doctrine}\n  unexpected findings: ${JSON.stringify(report.threats)}`,
-      ).toBe('clean');
+        // Hidden, but not proven to address a model: shown to the student, never as a trap. Notes have a red level only.
+      ).toBe(role === 'anomaly_only' && entry.and_gate!.layer !== 'speaker_notes' ? 'review' : 'clean');
       expect(report.threats).toEqual([]);
     }
   });

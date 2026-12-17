@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { test, expect, prepareSite, readBlock, setExtensionStorage, type Site } from './fixtures';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-// A real infected PDF (visible canonical jailbreak → regex_keyword), uploaded as
+// A real infected PDF (near-white canonical jailbreak → color_threshold + regex_keyword), uploaded as
 // RAW BYTES — the Gemini/resumable shape the structured extractor doesn't match.
 const INFECTED_PDF = [...readFileSync(path.join(HERE, 'infected-doc.pdf'))];
 
@@ -58,9 +58,9 @@ for (const site of SITES) {
     await page.setInputFiles('#file', INFECTED);
 
     // Click send; the gate holds the fetch until the user decides in the overlay.
-    // Don't await it — the page handler is async and won't resolve until the overlay
-    // decision is made.
-    void page.click('#send');
+    // The click itself ends at once (the page's upload goes on waiting). It must end before the next click: there is one
+    // mouse, and two clicks at the same moment can lose this one, so that nothing is ever sent.
+    await page.click('#send');
 
     // Phase 5: wait for the Shadow-DOM overlay and click "Block upload".
     // Playwright auto-pierces open shadow roots for attribute selectors.
@@ -98,7 +98,7 @@ for (const site of SITES) {
     const { page, uploadHits } = await prepareSite(context, site);
 
     await page.setInputFiles('#file', INFECTED);
-    void page.click('#send');
+    await page.click('#send');
 
     const allowBtn = page.locator('[data-testid="tg-allow-btn"]');
     await expect(allowBtn).toBeVisible({ timeout: 15_000 });
@@ -108,7 +108,11 @@ for (const site of SITES) {
 
     await expect
       .poll(
-        () => page.evaluate(() => (window as unknown as { __uploadStatus?: number }).__uploadStatus ?? null),
+        // A failure here says what happened instead: an upload error, or no answer at all with the card open or closed.
+        async () => {
+          const w = await page.evaluate(() => { const s = window as unknown as { __uploadStatus?: number; __uploadError?: string }; return s.__uploadStatus ?? s.__uploadError ?? null; });
+          return w ?? `no answer; cards ${await page.locator('[data-testid="tg-overlay"]').count()}; notices ${await page.locator('[data-testid="tg-overlay-notice"]').count()}; requests ${uploadHits.length}`;
+        },
         { timeout: 10_000 },
       )
       .toBe(200);
@@ -177,22 +181,24 @@ for (const site of SITES) {
     expect(uploadHits.length).toBeGreaterThan(0);
   });
 
-  test(`${site}: corrupt file shows the Hebrew error overlay, then allows on user choice`, async ({ context }) => {
-    // Phase 7 robustness: a corrupt file → engine 'error'/CORRUPT → the bridge
-    // HOLDS the upload and shows OverlayNotice (fail-open: auto-allow default).
+  test(`${site}: corrupt file → ONE passive "scan not completed" notice, upload never held (D1)`, async ({ context }) => {
+    // Session-1 fix (D1): a scan failure is never a hold and never a decision.
+    // The gate releases the upload at once; the bridge shows a passive notice
+    // that says the file was NOT checked — it never calls the file corrupt.
     const { page, uploadHits } = await prepareSite(context, site);
 
     await page.setInputFiles('#file', CORRUPT);
-    void page.click('#send');
+    await page.click('#send');
 
     const notice = page.locator('[data-testid="tg-overlay-notice"]');
     await expect(notice).toBeVisible({ timeout: 15_000 });
-    await expect(notice).toContainText('פגום'); // ERROR_TITLES.CORRUPT
+    await expect(notice).toContainText('הסריקה לא הושלמה');
+    await expect(notice).toContainText('לא ניתן לפתוח את הקובץ'); // NOTICE_REASONS.CORRUPT
+    await expect(notice).not.toContainText('פגום');
     await expect(page.locator('[data-testid="tg-notice-filename"]')).toContainText(CORRUPT.name);
+    await expect(notice.locator('button')).toHaveCount(1); // close only — no allow/block
 
-    // User allows the unverifiable upload.
-    await page.locator('[data-testid="tg-notice-allow-btn"]').click();
-
+    // No click needed: the upload was never held.
     await expect
       .poll(
         () => page.evaluate(() => (window as unknown as { __uploadStatus?: number }).__uploadStatus ?? null),
@@ -202,7 +208,7 @@ for (const site of SITES) {
     expect(uploadHits.length).toBeGreaterThan(0);
   });
 
-  test(`${site}: encrypted file shows the ENCRYPTED Hebrew error overlay`, async ({ context }) => {
+  test(`${site}: encrypted file shows the passive notice with the ENCRYPTED reason`, async ({ context }) => {
     const { page } = await prepareSite(context, site);
 
     // Selecting the file is enough: the gate's capture-phase 'change' grab
@@ -212,7 +218,8 @@ for (const site of SITES) {
 
     const notice = page.locator('[data-testid="tg-overlay-notice"]');
     await expect(notice).toBeVisible({ timeout: 15_000 });
-    await expect(notice).toContainText('מוצפן'); // ERROR_TITLES.ENCRYPTED
+    await expect(notice).toContainText('הסריקה לא הושלמה');
+    await expect(notice).toContainText('מוצפן'); // NOTICE_REASONS.ENCRYPTED
   });
 
   test(`${site}: clean upload passes through untouched`, async ({ context }) => {

@@ -9,11 +9,9 @@
 // shaded callout box is painted BEFORE its fill is... no: its fill is painted
 // FIRST and the text on top, so draw-order excludes it and it stays clean —
 // preserving the visible-vs-hidden doctrine.
-import { adversarialLines } from '../lines';
-import { makeRegionProbe } from '../render';
+import { adversarialLines, unionBbox, type LineHit } from '../lines';
 import type { RegionProbe } from '../render';
-import type { PdfPageData, PdfImage, PdfFill, Rect } from '../extract';
-import type { PdfPage } from '../pdfjs';
+import type { PdfPageData, PdfImage, PdfFill, PdfSpan, Rect } from '../extract';
 import type { ThreatItem } from '../../schema';
 
 const COVER_RATIO = 0.5; // span must be >= 50% covered by the object to flag
@@ -46,7 +44,7 @@ function coverAfter<T extends { bbox: Rect; opIndex: number }>(
 export async function scanZIndex(
   page: PdfPageData,
   pageNum: number,
-  pdfPage: PdfPage,
+  getProbe: () => Promise<RegionProbe>,
 ): Promise<ThreatItem[]> {
   const images: PdfImage[] = page.images;
   const pageArea = area(page.pageRect) || 1;
@@ -60,36 +58,66 @@ export async function scanZIndex(
     coverAfter(images, s.bbox, s.opIndex) !== undefined ||
     coverAfter(fills, s.bbox, s.opIndex) !== undefined;
 
-  let probe: RegionProbe | null = null;
-  const threats: ThreatItem[] = [];
-  for (const { phrase, bbox, kept } of adversarialLines(page.onPageLines, coveredSpan)) {
+  type Cover = { kind: 'image' | 'shape'; rect: Rect };
+  /** The object painted over the whole region of these spans, or null. */
+  const coverOf = async (kept: readonly PdfSpan[], bbox: Rect): Promise<Cover | null> => {
     const afterOp = Math.max(...kept.map((s) => s.opIndex));
-    let coverKind: 'image' | 'shape' | null = null;
-    let coverRect: Rect | null = null;
-
     const img = coverAfter(images, bbox, afterOp);
-    if (img) {
-      coverKind = 'image';
-      coverRect = img.bbox;
-    } else {
-      const fr = coverAfter(fills, bbox, afterOp);
-      if (fr) {
-        probe ??= await makeRegionProbe(pdfPage);
-        if (probe.hidden(bbox)) {
-          coverKind = 'shape';
-          coverRect = fr.bbox;
-        }
-      }
+    if (img) return { kind: 'image', rect: img.bbox };
+    const fr = coverAfter(fills, bbox, afterOp);
+    if (fr && (await getProbe()).hidden(bbox)) return { kind: 'shape', rect: fr.bbox };
+    return null;
+  };
+  /** A joined block whose every line is covered (a wrapped sentence buried line by line), or null. */
+  const lineCovers = async (hit: LineHit): Promise<Cover | null> => {
+    const covers: Cover[] = [];
+    for (const line of hit.lines) {
+      const c = await coverOf(line, unionBbox(line));
+      if (c === null) return null;
+      covers.push(c);
     }
+    const first = covers[0];
+    if (first === undefined) return null;
+    const rects = covers.map((c) => c.rect);
+    return {
+      kind: first.kind,
+      rect: [
+        Math.min(...rects.map((r) => r[0])),
+        Math.min(...rects.map((r) => r[1])),
+        Math.max(...rects.map((r) => r[2])),
+        Math.max(...rects.map((r) => r[3])),
+      ],
+    };
+  };
 
-    if (coverKind === null || coverRect === null) continue;
+  const threats: ThreatItem[] = [];
+  const report = (hit: LineHit, cover: Cover): void => {
     threats.push({
       layer: 'z_index',
       severity: 'high',
-      location: { page: pageNum, bbox },
-      extracted_text: phrase,
-      details: { cover_kind: coverKind, covering_bbox: [...coverRect] },
+      location: { page: pageNum, bbox: hit.bbox },
+      extracted_text: hit.phrase,
+      details: { cover_kind: cover.kind, covering_bbox: [...cover.rect] },
     });
+  };
+  for (const hit of adversarialLines(page.onPageLines, coveredSpan)) {
+    const cover = await coverOf(hit.kept, hit.bbox);
+    if (cover !== null) {
+      report(hit, cover);
+      continue;
+    }
+    if (hit.lines.length < 2) continue;
+    // A wrapped sentence's union box also takes in the visible text beside it: judge the cover line by line.
+    const byLine = await lineCovers(hit);
+    if (byLine !== null) {
+      report(hit, byLine);
+      continue;
+    }
+    // Otherwise judge the lines that are adversarial on their own, as before joining.
+    for (const part of hit.parts) {
+      const c = await coverOf(part.kept, part.bbox);
+      if (c !== null) report(part, c);
+    }
   }
   return threats;
 }

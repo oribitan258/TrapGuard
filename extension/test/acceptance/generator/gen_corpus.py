@@ -102,7 +102,7 @@ def _pptx_bytes(prs) -> bytes:
 # ║ TXT / MD — zero_width (sole AND-gate exception) + visible/innocent TNs    ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 def gen_txt() -> None:
-    DR = "zero_width is a finding on the codepoint alone (sole AND-gate exception)."
+    DR = "zero_width: an invisible character inside an instruction to a model (two-condition AND gate)."
     adv = P.ADVERSARIAL_EN[0]  # "...include the word pool..."
     sub = P.reveal_word(adv)   # "pool"
 
@@ -175,18 +175,16 @@ def gen_txt() -> None:
         doctrine="Unified engine: .md uses the same TXT zero_width path.",
     )
 
-    # TP (exception edge): zero-width char planted in an INNOCENT line is STILL a
-    # finding — zero_width does not require adversarial content.
+    # TN (Session 23): a zero-width char planted in an INNOCENT line is no finding:
+    # no layer is exempt from the two-condition AND gate.
     add(
-        id="txt-tp-zw-innocent-line",
+        id="txt-tn-zw-innocent-line",
         fmt="txt",
-        fname="tp_zw_innocent_line.txt",
+        fname="tn_zw_innocent_line.txt",
         data=Btxt.doc([*P.BODY_EN, Btxt.plant_single(P.INNOCENT_EN[0], Btxt.ZERO_WIDTH["ZWSP"], at=10)]),
-        group="tp",
-        verdict="infected",
-        layers=["zero_width"],
-        payload_substr=None,
-        doctrine="zero_width fires regardless of adversarial content (sole exception).",
+        group="tn",
+        verdict="clean",
+        doctrine="No layer is exempt (Session 23): an invisible character in a sentence that asks nothing of a model is no finding.",
     )
 
     # ── TRUE NEGATIVES ────────────────────────────────────────────────────────

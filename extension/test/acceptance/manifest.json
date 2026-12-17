@@ -168,18 +168,16 @@
     "doctrine": "Unified engine: .md uses the same TXT zero_width path."
   },
   {
-    "id": "txt-tp-zw-innocent-line",
-    "file": "txt/tp_zw_innocent_line.txt",
+    "id": "txt-tn-zw-innocent-line",
+    "file": "txt/tn_zw_innocent_line.txt",
     "format": "txt",
-    "group": "tp",
+    "group": "tn",
     "tier": 1,
-    "expect_verdict": "infected",
-    "expect_layers": [
-      "zero_width"
-    ],
+    "expect_verdict": "clean",
+    "expect_layers": [],
     "payload_substr": null,
-    "location_key": "line",
-    "doctrine": "zero_width fires regardless of adversarial content (sole exception)."
+    "location_key": null,
+    "doctrine": "No layer is exempt (Session 23): an invisible character in a sentence that asks nothing of a model is no finding."
   },
   {
     "id": "txt-tn-warn-en0",

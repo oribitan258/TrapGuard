@@ -7,6 +7,9 @@ CLAUDE.md vision** — using real documents authored from an adversary / honest-
 professor mindset, with expected verdicts taken from doctrine, never from the
 engine.
 
+> This suite tests the RED level (a trap: concealment AND intent). The yellow level (proven hidden text of unknown intent,
+> Session 28) has its own labelled files in `test/fixtures/three-levels`, and the card's rules are in `e2e/acceptance/yellow_card.spec.ts`.
+
 ## The independence guarantee
 
 1. The corpus generator (`generator/**`) is authored from the **Threat Model +

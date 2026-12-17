@@ -105,7 +105,7 @@ function makeReport(over: Partial<Report>): Report {
 }
 
 describe('entryFromReport', () => {
-  it('captures verbatim payload + layer + location for infected', () => {
+  it('captures layer + place (never the text) for infected', () => {
     const report = makeReport({
       verdict: 'infected',
       threats: [
@@ -121,7 +121,8 @@ describe('entryFromReport', () => {
     expect(e.name).toBe('assignment.txt');
     expect(e.verdict).toBe('infected');
     expect(e.layer).toBe('zero_width');
-    expect(e.payload).toBe('hidden ☠ instruction');
+    expect(e).not.toHaveProperty('payload');
+    expect(JSON.stringify(e)).not.toContain('instruction');
     expect(e.location).toEqual({ line: 3, col: 12 });
     expect(e.fileType).toBe('txt');
     expect(typeof e.ts).toBe('number');
@@ -131,18 +132,46 @@ describe('entryFromReport', () => {
     const e = entryFromReport('clean.txt', makeReport({ verdict: 'clean' }));
     expect(e.verdict).toBe('clean');
     expect(e.layer).toBeNull();
-    expect(e.payload).toBeNull();
     expect(e.location).toBeNull();
   });
 
-  it('caps the stored payload to 1000 chars', () => {
+  it('stores no text of the file, whatever its length, and only numbers and part names of the place', () => {
     const long = 'a'.repeat(5000);
     const report = makeReport({
       verdict: 'infected',
-      threats: [{ layer: 'micro_font', severity: 'high', location: {}, extracted_text: long }],
+      threats: [{ layer: 'micro_font', severity: 'high', location: { page: 2, note: long, part: 'word/document.xml' }, extracted_text: long }],
     });
     const e = entryFromReport('big.pdf', report);
-    expect(e.payload).toHaveLength(1000);
+    expect(e.location).toEqual({ page: 2, part: 'word/document.xml' });
+    expect(JSON.stringify(e)).not.toContain('aaaa');
+  });
+});
+
+describe('entryFromReport: unnamed requests and unchecked files (Session 1)', () => {
+  it('marks a body with no filename as unnamed; a named file is not', () => {
+    expect(entryFromReport('upload.bin', makeReport({ verdict: 'clean' }), { unnamed: true }).unnamed).toBe(true);
+    expect(entryFromReport('a.pdf', makeReport({ verdict: 'clean' })).unnamed).toBe(false);
+  });
+
+  it('an unnamed body that is infected keeps its layer, not its text', () => {
+    const report = makeReport({
+      verdict: 'infected',
+      threats: [{ layer: 'zero_width', severity: 'high', location: { line: 1, col: 4 }, extracted_text: 'hidden' }],
+    });
+    const e = entryFromReport('upload.bin', report, { unnamed: true });
+    expect(e.unnamed).toBe(true);
+    expect(e.verdict).toBe('infected');
+    expect(e.layer).toBe('zero_width');
+    expect(JSON.stringify(e)).not.toContain('hidden');
+  });
+
+  it('records WHY a failed scan did not check the file', () => {
+    for (const code of ['CORRUPT', 'ENCRYPTED', 'OVERSIZED', 'INTERNAL'] as const) {
+      const e = entryFromReport('x.pdf', makeReport({ verdict: 'error', error: { code, message: 'm' } }));
+      expect(e.verdict).toBe('error');
+      expect(e.errorCode).toBe(code);
+    }
+    expect(entryFromReport('x.pdf', makeReport({ verdict: 'clean' })).errorCode).toBeNull();
   });
 });
 
@@ -151,14 +180,15 @@ describe('appendHistory serialization (concurrent reports)', () => {
   // naive read-modify-write would interleave and drop entries.
   let store: Record<string, unknown> = {};
   beforeEach(() => {
-    store = {};
+    store = { 'tg.consent': { v: 1, decision: 'granted', ts: 1 } };
     const tick = () => new Promise((r) => setTimeout(r, 0));
     (globalThis as unknown as { browser: unknown }).browser = {
       storage: {
         local: {
-          async get(key: string) {
+          async get(keys: string | string[]) {
             await tick();
-            return key in store ? { [key]: store[key] } : {};
+            const list = Array.isArray(keys) ? keys : [keys];
+            return Object.fromEntries(list.filter((k) => k in store).map((k) => [k, store[k]]));
           },
           async set(items: Record<string, unknown>) {
             await tick();
@@ -176,11 +206,16 @@ describe('appendHistory serialization (concurrent reports)', () => {
       fileType: 'txt',
       verdict: 'clean',
       layer: null,
-      payload: null,
       location: null,
       ts: Date.now(),
     };
   }
+
+  it('writes nothing once the consent is withdrawn (a late scan cannot refill a deleted history)', async () => {
+    store['tg.consent'] = { v: 1, decision: 'declined', ts: 2 };
+    await appendHistory(makeEntry('late'));
+    expect(store[HISTORY_KEY]).toBeUndefined();
+  });
 
   it('keeps every entry when appends race', async () => {
     await Promise.all([

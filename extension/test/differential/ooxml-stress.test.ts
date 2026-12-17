@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { scan } from '../../src/engine/scan';
 import type { ThreatItem } from '../../src/engine/schema';
+import { redVerdict } from '../helpers/levels';
 
 // TEMPORARY bug-hunting differential over the large seeded OOXML stress corpus
 // (oracle/generate_ooxml_stress.py). NOT a frozen fixture set — skipped if absent.
@@ -45,7 +46,7 @@ describe.skipIf(!present)('OOXML STRESS differential vs Python oracle', () => {
     const file = new File([new Uint8Array(bytes)], entry.file, { type: '' });
     const report = await scan(file);
 
-    expect(report.verdict, `verdict for ${entry.file}`).toBe(entry.verdict);
+    expect(redVerdict(report), `verdict for ${entry.file}`).toBe(entry.verdict);
     if (entry.verdict === 'error') {
       expect(report.error?.code, `error code for ${entry.file}`).toBe(entry.error?.code);
       return;

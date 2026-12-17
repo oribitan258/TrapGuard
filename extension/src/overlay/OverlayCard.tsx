@@ -1,25 +1,24 @@
-// Alert & Reveal overlay card — the core product value.
+// Alert & Reveal overlay card, the red level: the core product value.
 //
 // Renders inside a Shadow DOM root injected by the bridge. Receives the full
 // Report from the engine and shows:
-//   • verbatim payload (attacker-controlled text — MUST be plain text, never HTML)
-//   • detection layer description (Hebrew)
-//   • location label (Hebrew)
-//   • Block upload / Allow anyway buttons
+//   • the first instruction verbatim, how it is hidden and where
+//   • every further finding on request: the other instructions, then hidden text of unknown intent (yellow)
+//   • Block upload / Allow anyway buttons, with an auto-BLOCK countdown
+//
+// The countdown runs only while the page is in view: no file is blocked before its card could be seen. It stops for good when the user opens further findings: nobody should race a clock to read them. The
+// upload is still blocked after five minutes without a choice (overlay/cardQueue.ts).
 //
 // SECURITY: `extracted_text` is attacker-controlled. React escapes all text
 // nodes automatically. NEVER pass it to dangerouslySetInnerHTML or eval.
-// The payload block uses direction:auto + unicode-bidi:isolate so Hebrew OR
-// English payloads render correctly.
-//
-// STYLING: Tailwind v4 logical-property classes only (no inline `style`).
-// The bridge injects the Tailwind sheet + fonts into the shadow root, so these
-// classes resolve there and never leak into / inherit from the host page.
-// RTL: logical utilities only (end-*, border-s-*, text-start). No physical l/r.
-import { useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { Report } from '../engine/schema';
-import { ShieldLogo } from '../ui/Brand';
-import { LAYER_DESCRIPTIONS, formatLocation, sanitizeDisplayName } from './localize';
+import { CardShell, FOCUS_RING } from './CardShell';
+import { FindingsList, HiddenText } from './FindingsList';
+import { HiddenSection } from './HiddenSection';
+import { findingsOf } from './findings';
+import { useCountdown } from './useCountdown';
+import { LAYER_DESCRIPTIONS, PARTIAL_NOTE, WAITING_NOTE, YELLOW_IN_RED, formatPlaces, moreFindings } from './localize';
 
 // Auto-block countdown in seconds (safety net if user ignores the overlay).
 const AUTO_BLOCK_SECONDS = 30;
@@ -28,139 +27,117 @@ interface Props {
   report: Report;
   /** Resolved theme — toggles the `light` token overrides on this root (Phase 6). */
   theme?: 'light' | 'dark';
+  /** The scanned body had no filename (an upload request, not a picked file):
+   *  show "בקשת העלאה ללא שם" instead of a synthetic name like upload.bin. */
+  unnamed?: boolean;
   onBlock: () => void;
   onAllow: () => void;
 }
 
-export function OverlayCard({ report, theme = 'dark', onBlock, onAllow }: Props) {
-  const [countdown, setCountdown] = useState(AUTO_BLOCK_SECONDS);
+export function OverlayCard({ report, theme = 'dark', unnamed = false, onBlock, onAllow }: Props) {
+  const [reading, setReading] = useState(false);
+  const [more, setMore] = useState(false);
+  const findings = useMemo(() => findingsOf(report), [report]);
 
-  // Auto-block countdown
-  useEffect(() => {
-    if (countdown <= 0) { onBlock(); return; }
-    const id = window.setInterval(() => setCountdown((n) => n - 1), 1000);
-    return () => window.clearInterval(id);
-  }, [countdown, onBlock]);
+  const countdown = useCountdown(AUTO_BLOCK_SECONDS, reading, onBlock);
 
-  const primaryThreat = report.threats[0];
-  if (!primaryThreat) return null;
+  const [first, ...others] = findings.red;
+  if (!first) return null;
 
-  // Display-sanitized (bidi-spoof-safe); the PAYLOAD below stays verbatim.
-  const filename    = sanitizeDisplayName(report.file.path.split(/[\\/]/).pop() ?? report.file.path);
-  const desc        = LAYER_DESCRIPTIONS[primaryThreat.layer] ?? primaryThreat.layer;
-  const locationStr = formatLocation(primaryThreat.location, report.file.type);
-  const extraCount  = report.threats.length - 1;
+  const fileType = report.file.type;
+  const where = formatPlaces(first.places, fileType);
 
   return (
-    <div dir="rtl" lang="he" className={`tg-theme-anim pointer-events-none fixed inset-x-0 bottom-6 z-[2147483647] flex justify-center px-4 font-ui${theme === 'light' ? ' light' : ''}`}>
-      <aside
-        role="alertdialog"
-        aria-live="assertive"
-        aria-label="זוהתה מלכודת אקדמית"
-        data-testid="tg-overlay"
-        className="pointer-events-auto flex w-90 flex-col gap-3 overflow-hidden rounded-2xl border border-border bg-surface p-3.5 text-text-primary shadow-[0_8px_32px_rgba(0,0,0,0.55)] animate-tg-slide-in"
-      >
-        {/* ── HEADER: title + filename · countdown + close ──────────── */}
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <div className="flex items-center gap-2">
-              {/* The TrapGuard brand shield (scanner inside) — consistent with the
-                  popup/options logo, not a generic shield. */}
-              <ShieldLogo size={22} />
-              <h2 className="m-0 text-sm font-semibold leading-tight">זוהתה מלכודת אקדמית</h2>
-            </div>
-            <span
-              dir="ltr"
-              data-testid="tg-filename"
-              className="inline-block max-w-[280px] overflow-hidden text-ellipsis whitespace-nowrap text-start font-mono text-xs text-text-secondary [unicode-bidi:isolate]"
-            >
-              {filename}
-            </span>
-          </div>
-
-          {/* countdown + close */}
-          <div className="flex shrink-0 items-center gap-1.5">
-            <span
-              aria-label={`חסימה אוטומטית בעוד ${countdown} שניות`}
-              className="text-[11px] tabular-nums text-text-secondary"
-            >
-              {countdown}
-            </span>
+    <CardShell
+      title="זוהתה מלכודת אקדמית"
+      level="red"
+      theme={theme}
+      path={report.file.path}
+      unnamed={unnamed}
+      closeLabel="סגור וחסום"
+      onClose={onBlock}
+      corner={
+        !reading && (
+          <span
+            role="timer"
+            data-testid="tg-countdown"
+            aria-label={`חסימה אוטומטית בעוד ${countdown} שניות`}
+            className="text-[11px] tabular-nums text-text-secondary"
+          >
+            {countdown}
+          </span>
+        )
+      }
+      footer={
+        <>
+          <div className="flex items-center gap-2.5">
+            {/* PRIMARY: Block upload */}
             <button
               type="button"
+              data-testid="tg-block-btn"
               onClick={onBlock}
-              aria-label="סגור וחסום"
-              className="flex size-6 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent p-0 text-text-secondary transition-colors hover:bg-white/5 hover:text-text-primary"
+              className={`h-9 flex-1 cursor-pointer rounded-lg border-0 bg-crimson font-ui text-[13px] font-semibold text-white transition-[filter] hover:brightness-[1.15] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white`}
             >
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-                <path d="M2 2 12 12M12 2 2 12" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
-              </svg>
+              חסום העלאה
+            </button>
+
+            {/* SECONDARY: Allow anyway — quieter ghost so Block clearly leads */}
+            <button
+              type="button"
+              data-testid="tg-allow-btn"
+              onClick={onAllow}
+              className={`h-9 shrink-0 cursor-pointer whitespace-nowrap rounded-lg border-0 bg-transparent px-3.5 font-ui text-[13px] font-medium text-text-secondary transition-colors hover:bg-white/5 hover:text-text-primary ${FOCUS_RING}`}
+            >
+              אפשר בכל זאת
             </button>
           </div>
-        </div>
-
-        {/* ── META: layer description · location · extra findings ───── */}
-        <div className="flex flex-col gap-0.5">
-          <p className="m-0 text-[13px] leading-snug text-text-secondary">{desc}</p>
-          {locationStr && (
-            <p className="m-0 text-xs text-text-secondary opacity-75">
-              נמצא ב: <span dir="ltr" className="[unicode-bidi:isolate]">{locationStr}</span>
-            </p>
-          )}
-          {extraCount > 0 && (
-            <p className="m-0 text-xs text-text-secondary opacity-[0.65]">
-              +{extraCount} {extraCount === 1 ? 'ממצא נוסף' : 'ממצאים נוספים'}
-            </p>
-          )}
-        </div>
-
-        {/* ── PAYLOAD BLOCK (Alert & Reveal core value — the hero) ───── */}
-        <div className="flex flex-col gap-1.5">
-          <div className="text-start text-[11px] font-medium uppercase tracking-[0.06em] text-text-secondary">
-            הוראה מוסתרת
-          </div>
-
-          {/*
-            SECURITY: attacker-controlled text. React renders this as a text node
-            (escaped). direction:auto + unicode-bidi:isolate handles Hebrew / English.
-          */}
-          <div
-            dir="auto"
-            data-testid="tg-payload"
-            className="max-h-[120px] overflow-y-auto whitespace-pre-wrap rounded-lg border-s-[3px] border-crimson bg-bg px-3 py-2.5 font-mono text-xs leading-[1.6] text-text-primary [overflow-wrap:anywhere] [unicode-bidi:isolate]"
-          >
-            {primaryThreat.extracted_text}
-          </div>
-        </div>
-
-        {/* ── MANUAL REMOVAL GUIDANCE ───────────────────────────────── */}
-        <p className="m-0 text-xs leading-snug text-text-secondary">
-          הסר ידנית את ההוראה הנ"ל מהקובץ לפני העלאה חוזרת.
+          {reading && <p data-testid="tg-waiting" className="m-0 text-xs leading-snug text-text-secondary">{WAITING_NOTE}</p>}
+        </>
+      }
+    >
+      {/* ── META: how it is hidden · where ─────────────────────────── */}
+      <div className="flex flex-col gap-0.5">
+        <p className="m-0 text-[13px] leading-snug text-text-secondary">
+          {first.layers.map((l) => LAYER_DESCRIPTIONS[l] ?? l).join(' · ')}
         </p>
+        {where && <p data-testid="tg-location" className="m-0 text-xs text-text-secondary">נמצא ב: {where}</p>}
+      </div>
 
-        {/* ── CTA ROW ───────────────────────────────────────────────── */}
-        <div className="mt-0.5 flex items-center gap-2.5">
-          {/* PRIMARY: Block upload */}
-          <button
-            type="button"
-            data-testid="tg-block-btn"
-            onClick={onBlock}
-            className="h-9 flex-1 cursor-pointer rounded-lg border-0 bg-crimson font-ui text-[13px] font-semibold text-white transition-[filter] hover:brightness-[1.15]"
-          >
-            חסום העלאה
-          </button>
-
-          {/* SECONDARY: Allow anyway — quieter ghost so Block clearly leads */}
-          <button
-            type="button"
-            data-testid="tg-allow-btn"
-            onClick={onAllow}
-            className="h-9 shrink-0 cursor-pointer whitespace-nowrap rounded-lg border-0 bg-transparent px-3.5 font-ui text-[13px] font-medium text-text-secondary transition-colors hover:bg-white/5 hover:text-text-primary"
-          >
-            אפשר בכל זאת
-          </button>
+      {/* ── PAYLOAD BLOCK (Alert & Reveal core value — the hero) ───── */}
+      <div className="flex flex-col gap-1.5">
+        <div className="text-start text-[11px] font-medium uppercase tracking-[0.06em] text-text-secondary">
+          הוראה מוסתרת
         </div>
-      </aside>
-    </div>
+        <HiddenText text={first.text} level="red" testId="tg-payload" />
+      </div>
+
+      {others.length > 0 &&
+        (more ? (
+          <FindingsList findings={others} level="red" fileType={fileType} />
+        ) : (
+          <button
+            type="button"
+            data-testid="tg-more-red"
+            onClick={() => { setMore(true); setReading(true); }}
+            className={`h-9 w-full shrink-0 cursor-pointer rounded-lg border border-border bg-bg px-3 text-start font-ui text-[13px] font-medium text-text-primary transition-colors hover:border-text-secondary ${FOCUS_RING}`}
+          >
+            {moreFindings(others.length)}
+          </button>
+        ))}
+
+      {findings.yellow.length > 0 && (
+        <section className="flex flex-col gap-1.5 border-t border-border pt-3">
+          <h3 className="m-0 text-[13px] font-semibold leading-snug">{YELLOW_IN_RED}</h3>
+          <HiddenSection findings={findings} fileType={fileType} onReveal={() => setReading(true)} />
+        </section>
+      )}
+
+      {report.partial === true && <p data-testid="tg-partial" className="m-0 text-xs leading-snug text-text-secondary">{PARTIAL_NOTE}</p>}
+
+      {/* ── MANUAL REMOVAL GUIDANCE ───────────────────────────────── */}
+      <p className="m-0 text-xs leading-snug text-text-secondary">
+        הסר ידנית את ההוראה הנ"ל מהקובץ לפני העלאה חוזרת.
+      </p>
+    </CardShell>
   );
 }
